@@ -8,12 +8,26 @@ plugins {
     alias(libs.plugins.androidx.room)
 }
 
-// 루트 keystore.properties가 있을 때만 release 서명을 쓴다(없으면 서명 없는 APK가 나온다).
+// 루트 keystore.properties가 완전할 때만 release 서명을 쓴다(아니면 서명 없는 APK, 디버그 빌드는 영향 없음).
+val keystoreFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
-    val f = rootProject.file("keystore.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
+    if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) }
 }
-val hasKeystore = rootProject.file("keystore.properties").exists()
+val signingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val releaseStoreFile: File? = run {
+    if (!keystoreFile.exists()) return@run null
+    val blank = signingKeys.filter { keystoreProps.getProperty(it).isNullOrBlank() }
+    if (blank.isNotEmpty()) {
+        logger.warn("keystore.properties에 비었거나 없는 항목이 있어 release 서명을 건너뛰어요: $blank")
+        return@run null
+    }
+    val f = rootProject.file(keystoreProps.getProperty("storeFile").trim())
+    if (!f.exists()) {
+        logger.warn("keystore.properties의 storeFile을 찾을 수 없어 release 서명을 건너뛰어요: $f")
+        return@run null
+    }
+    f
+}
 
 android {
     namespace = "com.seulgae.odyssey.app"
@@ -33,22 +47,21 @@ android {
     }
 
     signingConfigs {
-        if (hasKeystore) {
+        if (releaseStoreFile != null) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = releaseStoreFile
+                storePassword = keystoreProps.getProperty("storePassword").trim()
+                keyAlias = keystoreProps.getProperty("keyAlias").trim()
+                keyPassword = keystoreProps.getProperty("keyPassword").trim()
             }
         }
     }
 
     buildTypes {
         release {
-            if (hasKeystore) signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 

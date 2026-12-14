@@ -43,7 +43,7 @@ macOS/Linux는 `./gradlew`를 써요.
 2. `keystore.properties.example`을 `keystore.properties`로 복사하고 저장소 비밀번호·키 비밀번호를 채워요. `storeFile`은 프로젝트 루트 기준 경로예요.
 3. `.\gradlew.bat :app:assembleRelease`를 실행하면 서명된 APK가 나와요.
 
-`keystore.properties`와 `*.jks`, `*.keystore`는 커밋하지 않아요(`.gitignore`에 들어 있어요). `keystore.properties`가 없으면 서명 없는 릴리스 APK가 만들어지고, 서명 없는 APK는 폰에 설치할 수 없어요. 디버그 빌드는 이 설정과 상관없이 늘 동작해요.
+`keystore.properties`와 `*.jks`, `*.keystore`는 커밋하지 않아요(`.gitignore`에 들어 있어요). `keystore.properties`가 없거나 항목(storeFile·storePassword·keyAlias·keyPassword)이 비었으면 서명 없는 `app-release-unsigned.apk`가 만들어지고, 이 파일은 폰에 설치할 수 없어요. 서명된 APK는 `app-release.apk`예요. 디버그 빌드는 이 설정과 상관없이 늘 동작해요.
 
 **키 파일과 비밀번호를 잃어버리면 같은 앱으로 업데이트 설치를 할 수 없어요. 따로 안전하게 보관해 주세요.**
 
@@ -54,6 +54,8 @@ macOS/Linux는 `./gradlew`를 써요.
 3. 또는 USB 디버깅을 켠 폰을 연결하고 `adb install -r app-release.apk`(디버그는 `app-debug.apk`)를 실행해요.
 
 ## 업데이트와 데이터
+
+- 디버그로 설치한 앱 위에 릴리스 서명 APK를 덮어 설치하면 서명이 달라 실패해요. 먼저 **내보내기**로 백업한 뒤 디버그 앱을 지우고 설치해요(지우면 데이터도 사라져요).
 
 - 업데이트는 **같은 키로 서명한 APK를 덮어쓰기 설치**해야 기록이 유지돼요. 다른 키로 서명했거나 먼저 앱을 지우고 설치하면 데이터가 사라져요.
 - 앱을 삭제하면 데이터도 같이 사라져요. Google 계정 백업이 켜져 있는 폰에서만 자동 백업(Auto Backup)으로 복원돼요.
