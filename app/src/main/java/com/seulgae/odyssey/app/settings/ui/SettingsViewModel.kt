@@ -8,6 +8,8 @@ import com.seulgae.odyssey.app.AppContainer
 import com.seulgae.odyssey.app.notify.SummaryScheduler
 import com.seulgae.odyssey.app.settings.NotificationSettings
 import com.seulgae.odyssey.app.settings.SettingsStore
+import com.seulgae.odyssey.app.common.userAction
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -29,11 +31,21 @@ class SettingsViewModel(
 
     fun setTime(time: LocalTime) = change { it.copy(time = time) }
 
+    /** 저장·예약에 실패했을 때 보여 줄 문구. 보여 준 뒤 [clearError]로 지운다. */
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
+    fun clearError() {
+        _error.value = null
+    }
+
     private fun change(transform: (NotificationSettings) -> NotificationSettings) {
         viewModelScope.launch {
-            val next = transform(store.current())
-            store.update(next)
-            SummaryScheduler.schedule(context, next, clock)
+            userAction({ _error.value = it }) {
+                val next = transform(store.current())
+                store.update(next)
+                SummaryScheduler.schedule(context, next, clock)
+            }
         }
     }
 

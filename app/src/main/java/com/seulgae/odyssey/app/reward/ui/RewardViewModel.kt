@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.seulgae.odyssey.app.AppContainer
+import com.seulgae.odyssey.app.common.userAction
 import com.seulgae.odyssey.app.reward.RewardCalculator
 import com.seulgae.odyssey.app.reward.RewardSetting
 import com.seulgae.odyssey.app.reward.RewardSummary
@@ -150,12 +151,10 @@ class RewardViewModel(
         if (!busy.compareAndSet(expect = false, update = true)) return null
         return viewModelScope.launch {
             try {
-                block()
-                onDone()
-            } catch (e: IllegalArgumentException) {
-                _error.value = e.message ?: "처리하지 못했어요"
-            } catch (e: IllegalStateException) {
-                _error.value = e.message ?: "처리하지 못했어요"
+                userAction({ _error.value = it }) {
+                    block()
+                    onDone()
+                }
             } finally {
                 busy.value = false
             }

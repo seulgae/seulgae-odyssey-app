@@ -3,6 +3,7 @@ package com.seulgae.odyssey.app.ai.ui
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.seulgae.odyssey.app.common.GENERIC_ERROR
 import com.seulgae.odyssey.app.data.AppDatabase
 import com.seulgae.odyssey.app.todo.data.TodoRepository
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,24 @@ class ImportViewModelTest {
 
         assertEquals(2, repo.all().size)
         assertEquals(2, vm.applied.value)
+    }
+
+    @Test
+    fun 저장소가_예상_못_한_예외를_던지면_공통_문구로_보여_주고_앱은_죽지_않는다() = runBlocking {
+        val vm = ImportViewModel(repo, "")
+        vm.preview("""{"todos":[{"title":"A"}]}""")
+        withTimeout(10_000) { while (vm.preview.value == null) delay(10) }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_insert BEFORE INSERT ON todos BEGIN SELECT RAISE(ABORT, 'boom'); END",
+        )
+
+        vm.apply()
+        withTimeout(10_000) { while (vm.preview.value == null) delay(10) }
+
+        val failed = vm.preview.value as ImportPreview.Failed
+        assertEquals("$GENERIC_ERROR. 다시 미리보기를 눌러 주세요", failed.errors.single())
+        assertEquals(false, vm.applying.value)
+        assertEquals(0, repo.all().size)
     }
 
     @Test

@@ -61,4 +61,8 @@ macOS/Linux는 `./gradlew`를 써요.
 - 앱을 삭제하면 데이터도 같이 사라져요. Google 계정 백업이 켜져 있는 폰에서만 자동 백업(Auto Backup)으로 복원돼요.
 - 그래서 설정의 **데이터 내보내기**로 정기적으로 백업 파일을 만들어 두기를 권해요. 폰을 바꾸거나 문제가 생기면 **불러오기**로 복원해요.
 
+## 개발 메모
+
+Room 엔티티(테이블·컬럼)를 바꾸면 `AppDatabase` 버전을 올리고 Migration(또는 AutoMigration)을 꼭 추가해요. 스키마는 `app/schemas`에 내보내져 있어요. 마이그레이션 없이 바꾸면 이미 설치된 앱이 DB를 열지 못해요.
+
 문서: `docs/superpowers/specs/2026-12-14-odyssey-android-app-design.md`

@@ -80,6 +80,13 @@ fun SettingsScreen(onBack: () -> Unit) {
     val settings by vm.settings.collectAsState()
     val backupVm: BackupViewModel = viewModel(factory = BackupViewModel.factory(container))
     val snackbar = remember { SnackbarHostState() }
+    val error by vm.error.collectAsState()
+    LaunchedEffect(error) {
+        error?.let {
+            snackbar.showSnackbar(it)
+            vm.clearError()
+        }
+    }
 
     var permissionGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {

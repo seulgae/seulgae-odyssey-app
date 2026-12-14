@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,11 +54,11 @@ fun TodoFormSheet(
     onSave: (TodoDraft) -> Unit,
     onOpenImport: () -> Unit,
 ) {
-    var title by remember { mutableStateOf(todo?.title.orEmpty()) }
-    var memo by remember { mutableStateOf(todo?.memo.orEmpty()) }
-    var due by remember { mutableStateOf(if (todo != null) todo.dueDate else defaultDueDate) }
-    var priority by remember { mutableStateOf(todo?.priority ?: Priority.MEDIUM) }
-    var pickingDate by remember { mutableStateOf(false) }
+    var title by rememberSaveable { mutableStateOf(todo?.title.orEmpty()) }
+    var memo by rememberSaveable { mutableStateOf(todo?.memo.orEmpty()) }
+    var due by rememberSaveable { mutableStateOf(if (todo != null) todo.dueDate else defaultDueDate) }
+    var priority by rememberSaveable { mutableStateOf(todo?.priority ?: Priority.MEDIUM) }
+    var pickingDate by rememberSaveable { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onClose,

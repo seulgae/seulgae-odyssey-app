@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Locale
 
 /** 백업 파일 전체. 날짜·시각은 ISO 문자열이다(날짜 `2026-12-14`, 시각 `2026-12-14T01:00:00Z`, 알림 시각 `08:00`). */
 @Serializable
@@ -102,6 +103,6 @@ internal fun SpendEntity.toBackup() = SpendBackup(id, amount, spentOn.toString()
 internal fun SpendBackup.toEntity() =
     SpendEntity(id, amount, LocalDate.parse(spentOn), memo, Instant.parse(createdAt))
 
-internal fun NotificationSettings.toBackup() = NotificationBackup(enabled, "%02d:%02d".format(time.hour, time.minute))
+internal fun NotificationSettings.toBackup() = NotificationBackup(enabled, "%02d:%02d".format(Locale.ROOT, time.hour, time.minute))
 
 internal fun NotificationBackup.toSettings() = NotificationSettings(enabled, LocalTime.parse(time))

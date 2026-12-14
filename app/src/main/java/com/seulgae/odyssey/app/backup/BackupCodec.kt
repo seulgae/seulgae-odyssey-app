@@ -76,6 +76,8 @@ object BackupCodec {
             // 앱이 항상 지키는 규칙: 완료 시각은 완료한 할 일에만 있고, 완료한 할 일은 보류할 수 없다.
             require(e.completed == (e.completedAt != null))
             require(!(e.completed && e.held))
+            // 보류한 할 일에는 사유가 있어야 한다.
+            require(!e.held || !e.holdReason.isNullOrBlank())
         }
 
         require(file.rewardSettings.map { it.month }.toSet().size == file.rewardSettings.size)

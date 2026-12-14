@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,14 +64,16 @@ fun TodoDetailSheet(
     onClose: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onHold: (String) -> Unit,
+    onHold: (String, onDone: () -> Unit) -> Unit,
     onRelease: () -> Unit,
-    onSaveNote: (String) -> Unit,
+    onSaveNote: (String, onDone: () -> Unit) -> Unit,
+    /** 마지막 동작이 실패했을 때 시트 안에 보여 줄 문구. */
+    error: String? = null,
 ) {
-    var holding by remember(todo.id) { mutableStateOf(false) }
-    var reason by remember(todo.id) { mutableStateOf("") }
-    var note by remember(todo.id) { mutableStateOf(todo.completionNote.orEmpty()) }
-    var noteSaved by remember(todo.id) { mutableStateOf(false) }
+    var holding by rememberSaveable(todo.id) { mutableStateOf(false) }
+    var reason by rememberSaveable(todo.id) { mutableStateOf("") }
+    var note by rememberSaveable(todo.id) { mutableStateOf(todo.completionNote.orEmpty()) }
+    var noteSaved by rememberSaveable(todo.id) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -114,9 +117,10 @@ fun TodoDetailSheet(
                     TextButton(onClick = { holding = false }) { Text("취소") }
                     Button(
                         onClick = {
-                            onHold(reason.trim())
-                            holding = false
-                            reason = ""
+                            onHold(reason.trim()) {
+                                holding = false
+                                reason = ""
+                            }
                         },
                         enabled = reason.isNotBlank(),
                     ) { Text("보류") }
@@ -147,8 +151,7 @@ fun TodoDetailSheet(
                     }
                     Button(
                         onClick = {
-                            onSaveNote(note)
-                            noteSaved = true
+                            onSaveNote(note) { noteSaved = true }
                         },
                         enabled = note != todo.completionNote.orEmpty(),
                     ) { Text("완료 내용 저장") }
@@ -166,6 +169,10 @@ fun TodoDetailSheet(
                     Text("AI 피드백", color = OdysseyTokens.accentInk, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     Text(todo.aiFeedback, style = MaterialTheme.typography.bodyMedium)
                 }
+            }
+
+            if (error != null) {
+                Text(error, color = OdysseyTokens.danger, style = MaterialTheme.typography.bodyMedium)
             }
 
             Row(

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.seulgae.odyssey.app.AppContainer
+import com.seulgae.odyssey.app.common.userAction
 import com.seulgae.odyssey.app.todo.Period
 import com.seulgae.odyssey.app.todo.PeriodView
 import com.seulgae.odyssey.app.todo.Todo
@@ -153,24 +154,22 @@ class TodoListViewModel(
 
     fun delete(id: Long): Job = launchAction { repo.delete(id) }
 
-    fun hold(id: Long, reason: String): Job = launchAction { repo.hold(id, reason.trim()) }
+    fun hold(id: Long, reason: String, onDone: () -> Unit = {}): Job =
+        launchAction(onDone) { repo.hold(id, reason.trim()) }
 
     fun release(id: Long): Job = launchAction { repo.release(id) }
 
-    fun saveNote(id: Long, note: String): Job = launchAction { repo.saveCompletionNote(id, note) }
+    fun saveNote(id: Long, note: String, onDone: () -> Unit = {}): Job =
+        launchAction(onDone) { repo.saveCompletionNote(id, note) }
 
     fun clearError() {
         _error.value = null
     }
 
-    private fun launchAction(block: suspend () -> Unit): Job = viewModelScope.launch {
-        try {
-            block()
-        } catch (e: IllegalStateException) {
-            _error.value = e.message ?: "처리하지 못했어요"
-        } catch (e: IllegalArgumentException) {
-            _error.value = e.message ?: "처리하지 못했어요"
-        }
+    /** 성공했을 때만 [onDone]을 부른다. 실패하면 [error]에 문구를 올린다. */
+    private fun launchAction(onDone: () -> Unit = {}, block: suspend () -> Unit): Job = viewModelScope.launch {
+        _error.value = null
+        if (userAction({ _error.value = it }, block) != null) onDone()
     }
 
     companion object {

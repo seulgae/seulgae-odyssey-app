@@ -186,4 +186,32 @@ class TodoListViewModelTest {
         assertEquals(1, after.counts[TodoFilter.DONE])
         assertEquals(1, after.counts[TodoFilter.OPEN])
     }
+
+    @Test
+    fun `저장소가 예상 못 한 예외를 던지면 공통 문구를 올리고 성공 콜백은 부르지 않는다`() = runBlocking {
+        val vm = TodoListViewModel(ListMode.TODAY, repo, clock)
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_insert BEFORE INSERT ON todos BEGIN SELECT RAISE(ABORT, 'boom'); END",
+        )
+
+        vm.create(TodoDraft("A", null, null, Priority.MEDIUM)).join()
+
+        assertEquals(com.seulgae.odyssey.app.common.GENERIC_ERROR, vm.error.value)
+        assertEquals(0, repo.all().size)
+    }
+
+    @Test
+    fun `보류 저장이 실패하면 onDone을 부르지 않고 성공하면 부른다`() = runBlocking {
+        val vm = TodoListViewModel(ListMode.TODAY, repo, clock)
+        val id = repo.create(TodoDraft("A", null, null, Priority.MEDIUM))
+        var done = 0
+
+        vm.hold(id, " ") { done++ }.join() // 빈 사유는 저장소가 거절한다
+        assertEquals(0, done)
+        assertTrue(vm.error.value != null)
+
+        vm.hold(id, "사유") { done++ }.join()
+        assertEquals(1, done)
+        assertNull(vm.error.value)
+    }
 }

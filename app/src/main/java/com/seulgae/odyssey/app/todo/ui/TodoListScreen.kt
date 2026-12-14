@@ -58,11 +58,10 @@ import com.seulgae.odyssey.app.ui.theme.OdysseyTokens
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** 등록·수정 시트가 무엇을 다루는지. */
-private sealed interface FormTarget {
-    data object New : FormTarget
-    data class Edit(val todo: Todo) : FormTarget
-}
+/** 등록·수정 시트가 무엇을 다루는지. 화면을 돌려도 유지되도록 [FORM_NONE]·[FORM_NEW]·[FORM_EDIT] 숫자로 저장한다. */
+private const val FORM_NONE = 0
+private const val FORM_NEW = 1
+private const val FORM_EDIT = 2
 
 private val MonthDay = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN)
 
@@ -89,17 +88,21 @@ fun TodoListScreen(
     val snackbar = remember { SnackbarHostState() }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshToday() }
-    LaunchedEffect(error) {
-        error?.let {
-            snackbar.showSnackbar(it)
-            vm.clearError()
+    var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var form by rememberSaveable { mutableStateOf(FORM_NONE) }
+    // 상세 시트가 열려 있으면 오류는 시트 안에 보여 주고, 그 밖의 오류만 스낵바로 알린다.
+    val detailOpen = detailId != null && form == FORM_NONE
+    LaunchedEffect(error, detailOpen) {
+        if (!detailOpen) {
+            error?.let {
+                snackbar.showSnackbar(it)
+                vm.clearError()
+            }
         }
     }
-
-    var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var form by remember { mutableStateOf<FormTarget?>(null) }
-    var deleteTarget by remember { mutableStateOf<Todo?>(null) }
-    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    // 수정·삭제 대상은 상세 시트의 할 일(detailId)이므로 종류만 저장하고 내용은 최신 상태에서 다시 구한다.
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmDeleteSelected by rememberSaveable { mutableStateOf(false) }
 
     val selection = state.selection
     val selecting = selection != null
@@ -126,7 +129,7 @@ fun TodoListScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpenFeedback, modifier = Modifier.weight(1f)) { Text("AI 피드백") }
-                    Button(onClick = { form = FormTarget.New }, modifier = Modifier.weight(1f)) { Text("할 일 추가") }
+                    Button(onClick = { form = FORM_NEW }, modifier = Modifier.weight(1f)) { Text("할 일 추가") }
                 }
             }
 
@@ -201,50 +204,53 @@ fun TodoListScreen(
     }.collectAsStateWithLifecycle(initialValue = null)
 
     detail?.let { todo ->
-        if (form == null) {
+        if (form == FORM_NONE) {
             TodoDetailSheet(
                 todo = todo,
                 today = state.today,
                 zone = zone,
-                onClose = { detailId = null },
-                onEdit = { form = FormTarget.Edit(todo) },
-                onDelete = { deleteTarget = todo },
-                onHold = { vm.hold(todo.id, it) },
+                onClose = {
+                    detailId = null
+                    vm.clearError()
+                },
+                onEdit = { form = FORM_EDIT },
+                onDelete = { confirmDelete = true },
+                onHold = { reason, done -> vm.hold(todo.id, reason, done) },
                 onRelease = { vm.release(todo.id) },
-                onSaveNote = { vm.saveNote(todo.id, it) },
+                onSaveNote = { note, done -> vm.saveNote(todo.id, note, done) },
+                error = error,
             )
         }
     }
 
-    form?.let { target ->
+    val formTodo = detail
+    if (form == FORM_NEW || (form == FORM_EDIT && formTodo != null)) {
         TodoFormSheet(
-            todo = (target as? FormTarget.Edit)?.todo,
+            todo = if (form == FORM_EDIT) formTodo else null,
             // 오늘 화면에서 추가하면 마감일 기본값은 오늘이다.
             defaultDueDate = if (mode == ListMode.TODAY) state.today else null,
-            onClose = { form = null },
+            onClose = { form = FORM_NONE },
             onSave = { draft ->
-                when (target) {
-                    FormTarget.New -> vm.create(draft)
-                    is FormTarget.Edit -> vm.update(target.todo.id, draft)
-                }
-                form = null
+                if (form == FORM_EDIT && formTodo != null) vm.update(formTodo.id, draft) else vm.create(draft)
+                form = FORM_NONE
             },
             onOpenImport = {
-                form = null
+                form = FORM_NONE
                 onOpenImport()
             },
         )
     }
 
-    deleteTarget?.let { todo ->
+    val deleteTarget = detail
+    if (confirmDelete && deleteTarget != null) {
         ConfirmDeleteDialog(
-            message = "'${todo.title}' 할 일을 삭제할까요? 되돌릴 수 없어요.",
+            message = "'${deleteTarget.title}' 할 일을 삭제할까요? 되돌릴 수 없어요.",
             onConfirm = {
-                vm.delete(todo.id)
-                deleteTarget = null
+                vm.delete(deleteTarget.id)
+                confirmDelete = false
                 detailId = null
             },
-            onDismiss = { deleteTarget = null },
+            onDismiss = { confirmDelete = false },
         )
     }
 

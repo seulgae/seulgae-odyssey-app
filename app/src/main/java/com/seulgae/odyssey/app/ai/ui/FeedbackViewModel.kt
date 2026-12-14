@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.seulgae.odyssey.app.AppContainer
+import com.seulgae.odyssey.app.common.userAction
 import com.seulgae.odyssey.app.ai.FeedbackParser
 import com.seulgae.odyssey.app.ai.FeedbackPrompt
 import com.seulgae.odyssey.app.ai.FeedbackPromptResult
@@ -56,14 +57,18 @@ class FeedbackViewModel(
     /** [raw]를 검증해 맞으면 피드백을 저장하고, 아니면 오류 목록을 [result]에 올린다. */
     fun apply(raw: String) {
         viewModelScope.launch {
-            _result.value = try {
-                val ids = repo.all().map { it.id }.toSet()
-                val feedbacks = FeedbackParser.parse(raw, ids)
-                repo.saveFeedbacks(feedbacks)
-                PasteResult.Applied(feedbacks.size)
-            } catch (e: PasteException) {
-                PasteResult.Failed(e.errors)
+            var failure: List<String>? = null
+            val applied = userAction({ failure = listOf(it) }) {
+                try {
+                    val ids = repo.all().map { it.id }.toSet()
+                    val feedbacks = FeedbackParser.parse(raw, ids)
+                    repo.saveFeedbacks(feedbacks)
+                    PasteResult.Applied(feedbacks.size)
+                } catch (e: PasteException) {
+                    PasteResult.Failed(e.errors)
+                }
             }
+            _result.value = applied ?: PasteResult.Failed(failure.orEmpty())
         }
     }
 

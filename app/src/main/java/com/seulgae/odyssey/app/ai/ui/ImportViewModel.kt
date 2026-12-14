@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.seulgae.odyssey.app.AppContainer
+import com.seulgae.odyssey.app.common.userAction
 import com.seulgae.odyssey.app.ai.ImportApplier
 import com.seulgae.odyssey.app.ai.ImportPlanner
 import com.seulgae.odyssey.app.ai.ImportRow
@@ -54,11 +55,14 @@ class ImportViewModel(
         if (_applying.value) return
         val mine = ++generation
         viewModelScope.launch {
-            val result = try {
-                ImportPreview.Ready(ImportPlanner.plan(raw, repo.all()))
-            } catch (e: PasteException) {
-                ImportPreview.Failed(e.errors)
-            }
+            var failure: List<String>? = null
+            val result = userAction({ failure = listOf(it) }) {
+                try {
+                    ImportPreview.Ready(ImportPlanner.plan(raw, repo.all()))
+                } catch (e: PasteException) {
+                    ImportPreview.Failed(e.errors)
+                }
+            } ?: ImportPreview.Failed(failure.orEmpty())
             // 그 사이 새 미리보기나 반영이 시작됐다면 이 결과는 낡았으니 올리지 않는다.
             if (mine == generation && !_applying.value) _preview.value = result
         }
@@ -76,9 +80,9 @@ class ImportViewModel(
         _preview.value = null
         viewModelScope.launch {
             try {
-                _applied.value = applier.apply(ready.rows)
-            } catch (e: IllegalStateException) {
-                _preview.value = ImportPreview.Failed(listOf("${e.message}. 다시 미리보기를 눌러 주세요"))
+                userAction({ _preview.value = ImportPreview.Failed(listOf("$it. 다시 미리보기를 눌러 주세요")) }) {
+                    _applied.value = applier.apply(ready.rows)
+                }
             } finally {
                 _applying.value = false
             }

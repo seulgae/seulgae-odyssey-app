@@ -144,4 +144,40 @@ class RewardViewModelTest {
 
     private suspend fun awaitMonth(month: YearMonth) =
         withTimeout(10_000) { vm.state.first { it.month == month && it.summary?.month == month } }
+
+    @Test
+    fun 저장소가_예상_못_한_예외를_던지면_공통_문구를_올리고_busy를_푼다() = runBlocking {
+        rewards.saveSetting(100_000, 3, 5_000)
+        repeat(3) { todos.create(TodoDraft("할 일 $it", null, null, Priority.MEDIUM), completed = true) }
+        awaitSummary { it.available == 5_000 }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_insert BEFORE INSERT ON reward_spends BEGIN SELECT RAISE(ABORT, 'boom'); END",
+        )
+
+        vm.addSpend(1_000, LocalDate.of(2026, 12, 14), null) {}!!.join()
+
+        assertEquals(com.seulgae.odyssey.app.common.GENERIC_ERROR, vm.error.value)
+        assertEquals(false, withTimeout(10_000) { vm.state.first { !it.busy } }.busy) // busy가 풀려야 이 조건이 성립한다
+    }
+
+    @Test
+    fun 날짜가_넘어가면_이번_달을_따라가는_요약이_새_달로_바뀐다() = runBlocking {
+        var now = Instant.parse("2026-12-31T10:00:00Z")
+        val moving = object : Clock() {
+            override fun getZone() = ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId): Clock = this
+            override fun instant(): Instant = now
+        }
+        rewards.saveSetting(100_000, 3, 5_000)
+        val rolling = RewardViewModel(rewards, todos, moving)
+        val before = withTimeout(10_000) { rolling.state.first { it.summary != null } }
+        assertEquals(dec, before.month)
+
+        now = Instant.parse("2027-01-01T10:00:00Z")
+        rolling.refreshToday()
+
+        val after = withTimeout(10_000) { rolling.state.first { it.month == YearMonth.of(2027, 1) && it.summary != null } }
+        assertEquals(YearMonth.of(2027, 1), after.currentMonth)
+        assertEquals(YearMonth.of(2027, 1), after.summary!!.month)
+    }
 }

@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +84,11 @@ private sealed interface SpendForm {
     data class Edit(val spend: Spend) : SpendForm
 }
 
+/** 사용 기록 시트의 종류. 화면을 돌려도 유지되도록 숫자·id로 저장하고 내용은 최신 상태에서 다시 구한다. */
+private const val SPEND_NONE = 0
+private const val SPEND_NEW = 1
+private const val SPEND_EDIT = 2
+
 /** 적립 탭. 이번 달 요약, 사용 기록, 월 이동, 설정을 보여 준다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,12 +100,19 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshToday() }
-    var spendForm by remember { mutableStateOf<SpendForm?>(null) }
-    var deleteTarget by remember { mutableStateOf<Spend?>(null) }
-    var editingSetting by remember { mutableStateOf(false) }
+    var spendKind by rememberSaveable { mutableStateOf(SPEND_NONE) }
+    var spendEditId by rememberSaveable { mutableStateOf(0L) }
+    var deleteSpendId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editingSetting by rememberSaveable { mutableStateOf(false) }
+    val spendForm: SpendForm? = when (spendKind) {
+        SPEND_NEW -> SpendForm.New
+        SPEND_EDIT -> state.summary?.spends?.firstOrNull { it.id == spendEditId }?.let { SpendForm.Edit(it) }
+        else -> null
+    }
+    val deleteTarget: Spend? = deleteSpendId?.let { id -> state.summary?.spends?.firstOrNull { it.id == id } }
 
     // 시트가 열려 있으면 오류는 시트 안에 보여 주고, 그 밖의 오류만 스낵바로 알린다.
-    val sheetOpen = spendForm != null || editingSetting
+    val sheetOpen = spendKind != SPEND_NONE || editingSetting
     LaunchedEffect(error, sheetOpen) {
         if (!sheetOpen) {
             error?.let {
@@ -166,7 +179,7 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        Button(onClick = { spendForm = SpendForm.New }, enabled = summary.available > 0 && !state.busy) {
+                        Button(onClick = { spendKind = SPEND_NEW }, enabled = summary.available > 0 && !state.busy) {
                             Text("사용 기록 추가")
                         }
                     }
@@ -196,8 +209,11 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
                         SpendRow(
                             spend,
                             busy = state.busy,
-                            onEdit = { spendForm = SpendForm.Edit(spend) },
-                            onDelete = { deleteTarget = spend },
+                            onEdit = {
+                                spendEditId = spend.id
+                                spendKind = SPEND_EDIT
+                            },
+                            onDelete = { deleteSpendId = spend.id },
                         )
                     }
                 }
@@ -216,11 +232,11 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
                 error = error,
                 onEdited = vm::clearError,
                 onClose = {
-                    spendForm = null
+                    spendKind = SPEND_NONE
                     vm.clearError()
                 },
                 onSubmit = { amount, date, memo ->
-                    val done = { spendForm = null }
+                    val done = { spendKind = SPEND_NONE }
                     when (target) {
                         SpendForm.New -> vm.addSpend(amount, date, memo, done)
                         is SpendForm.Edit -> vm.updateSpend(target.spend.id, amount, date, memo, done)
@@ -232,18 +248,18 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
 
     deleteTarget?.let { spend ->
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
+            onDismissRequest = { deleteSpendId = null },
             text = { Text("${spend.spentOn.format(MonthDay)} ${formatWon(spend.amount)} 사용 기록을 삭제할까요?") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         vm.deleteSpend(spend.id)
-                        deleteTarget = null
+                        deleteSpendId = null
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = OdysseyTokens.danger),
                 ) { Text("삭제") }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("취소") } },
+            dismissButton = { TextButton(onClick = { deleteSpendId = null }) { Text("취소") } },
         )
     }
 
@@ -411,9 +427,9 @@ private fun SettingForm(
     onEdited: () -> Unit = {},
     onSubmit: (limit: Int, n: Int, x: Int) -> Unit,
 ) {
-    var limit by remember { mutableStateOf(initial?.monthlyLimit?.toString().orEmpty()) }
-    var n by remember { mutableStateOf(initial?.completionsPerReward?.toString().orEmpty()) }
-    var x by remember { mutableStateOf(initial?.rewardAmount?.toString().orEmpty()) }
+    var limit by rememberSaveable { mutableStateOf(initial?.monthlyLimit?.toString().orEmpty()) }
+    var n by rememberSaveable { mutableStateOf(initial?.completionsPerReward?.toString().orEmpty()) }
+    var x by rememberSaveable { mutableStateOf(initial?.rewardAmount?.toString().orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         NumberField(limit, { limit = it; onEdited() }, "월 한도", "원")
         NumberField(n, { n = it; onEdited() }, "적립에 필요한 완료 건수", "건")
@@ -442,12 +458,12 @@ private fun SpendFormSheet(
     onSubmit: (amount: Int, date: LocalDate, memo: String?) -> Unit,
 ) {
     val editing = (target as? SpendForm.Edit)?.spend
-    var amount by remember { mutableStateOf(editing?.amount?.toString().orEmpty()) }
-    var date by remember {
+    var amount by rememberSaveable { mutableStateOf(editing?.amount?.toString().orEmpty()) }
+    var date by rememberSaveable {
         mutableStateOf(editing?.spentOn ?: minOf(today, month.atEndOfMonth()))
     }
-    var memo by remember { mutableStateOf(editing?.memo.orEmpty()) }
-    var pickingDate by remember { mutableStateOf(false) }
+    var memo by rememberSaveable { mutableStateOf(editing?.memo.orEmpty()) }
+    var pickingDate by rememberSaveable { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onClose,

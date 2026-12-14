@@ -100,6 +100,30 @@ class BackupCodecTest {
     }
 
     @Test
+    fun `보류한 할 일은 사유가 있어야 한다`() {
+        val held = todo().copy(held = true, heldAt = "2026-12-14T01:30:00Z")
+        rejects(BackupCodec.encode(file(todos = listOf(held))))
+        rejects(BackupCodec.encode(file(todos = listOf(held.copy(holdReason = " ")))))
+        val ok = file(todos = listOf(held.copy(holdReason = "사유")))
+        assertEquals(ok, BackupCodec.decode(BackupCodec.encode(ok)))
+    }
+
+    @Test
+    fun `아랍어 로캘에서도 알림 시각이 그대로 내보내고 불러와진다`() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+            val settings = com.seulgae.odyssey.app.settings.NotificationSettings(true, java.time.LocalTime.of(7, 5))
+            assertEquals("07:05", settings.toBackup().time)
+            val f = file().copy(notification = settings.toBackup())
+            assertEquals(f, BackupCodec.decode(BackupCodec.encode(f)))
+            assertEquals(settings, BackupCodec.decode(BackupCodec.encode(f)).notification.toSettings())
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
+
+    @Test
     fun `UTF-8 BOM이 붙어 있어도 읽는다`() {
         assertEquals(file(), BackupCodec.decode("\uFEFF" + BackupCodec.encode(file())))
     }
