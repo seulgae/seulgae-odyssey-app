@@ -57,6 +57,7 @@ fun ImportScreen(onBack: () -> Unit) {
     val vm: ImportViewModel = viewModel(factory = ImportViewModel.factory(container))
     val preview by vm.preview.collectAsState()
     val applied by vm.applied.collectAsState()
+    val applying by vm.applying.collectAsState()
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -124,11 +125,12 @@ fun ImportScreen(onBack: () -> Unit) {
                     vm.clearPreview()
                 },
                 label = { Text("AI 답변 붙여넣기") },
+                enabled = !applying,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
             )
             Button(
                 onClick = { vm.preview(input) },
-                enabled = input.isNotBlank(),
+                enabled = input.isNotBlank() && !applying,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("미리보기") }
 
@@ -148,7 +150,7 @@ fun ImportScreen(onBack: () -> Unit) {
                     Button(
                         onClick = { vm.apply() },
                         // 오류가 없을 때만 미리보기가 만들어지므로 여기서는 바꿀 것이 있는지만 본다.
-                        enabled = p.rows.any { it.kind != RowKind.UNCHANGED },
+                        enabled = !applying && p.rows.any { it.kind != RowKind.UNCHANGED },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("반영") }
                 }

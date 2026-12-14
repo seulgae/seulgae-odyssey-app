@@ -32,6 +32,11 @@ class ImportViewModel(
     private val _applied = MutableStateFlow<Int?>(null)
     val applied: StateFlow<Int?> = _applied
 
+    private val _applying = MutableStateFlow(false)
+
+    /** 반영 중이면 true. 이 동안 미리보기·반영은 무시한다. */
+    val applying: StateFlow<Boolean> = _applying
+
     /** 붙여넣은 내용이 바뀌면 이전 미리보기는 더 이상 맞지 않는다. */
     fun clearPreview() {
         _preview.value = null
@@ -43,6 +48,7 @@ class ImportViewModel(
 
     /** [raw]를 기존 할 일과 견줘 미리보기를 만든다. */
     fun preview(raw: String) {
+        if (_applying.value) return
         viewModelScope.launch {
             _preview.value = try {
                 ImportPreview.Ready(ImportPlanner.plan(raw, repo.all()))
@@ -57,13 +63,17 @@ class ImportViewModel(
      * 그 사이 할 일이 사라졌다면 아무것도 저장하지 않고 오류로 보여 준다.
      */
     fun apply() {
+        if (_applying.value) return
         val ready = _preview.value as? ImportPreview.Ready ?: return
+        _applying.value = true
         _preview.value = null
         viewModelScope.launch {
             try {
                 _applied.value = applier.apply(ready.rows)
             } catch (e: IllegalStateException) {
                 _preview.value = ImportPreview.Failed(listOf("${e.message}. 다시 미리보기를 눌러 주세요"))
+            } finally {
+                _applying.value = false
             }
         }
     }

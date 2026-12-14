@@ -62,4 +62,21 @@ class ImportViewModelTest {
         assertEquals(2, repo.all().size)
         assertEquals(2, vm.applied.value)
     }
+
+    @Test
+    fun 반영_중에_미리보기와_반영을_다시_눌러도_중복_저장되지_않는다() = runBlocking {
+        val vm = ImportViewModel(repo, "")
+        val raw = """{"todos":[{"title":"A"},{"title":"B"}]}"""
+        vm.preview(raw)
+        withTimeout(10_000) { while (vm.preview.value == null) delay(10) }
+
+        vm.apply()
+        vm.preview(raw)
+        vm.apply()
+        withTimeout(10_000) { while (vm.applied.value == null) delay(10) }
+        delay(200)
+
+        assertEquals(2, repo.all().size)
+        assertEquals(false, vm.applying.value)
+    }
 }
