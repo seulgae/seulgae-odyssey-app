@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.seulgae.odyssey.app.data.AppDatabase
 import com.seulgae.odyssey.app.reward.data.RewardRepository
+import com.seulgae.odyssey.app.settings.SettingsStore
 import com.seulgae.odyssey.app.todo.data.TodoRepository
 import java.time.Clock
 
@@ -26,4 +27,6 @@ class AppContainer(
     val rewardRepository: RewardRepository by lazy {
         RewardRepository(database.rewardDao(), clock)
     }
+
+    val settingsStore: SettingsStore by lazy { SettingsStore(context) }
 }

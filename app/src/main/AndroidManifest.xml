@@ -3,6 +3,8 @@
 
     <!-- INTERNET 권한은 의도적으로 선언하지 않는다(오프라인 전용 앱). -->
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".OdysseyApp"
         android:allowBackup="true"
