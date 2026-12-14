@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.seulgae.odyssey.app.ai.ui.FeedbackScreen
 import com.seulgae.odyssey.app.ai.ui.ImportScreen
+import com.seulgae.odyssey.app.reward.ui.RewardScreen
 import com.seulgae.odyssey.app.todo.ui.PlannerScreen
 import com.seulgae.odyssey.app.todo.ui.TodayScreen
 
@@ -100,7 +101,7 @@ fun OdysseyNavHost(navController: NavHostController = rememberNavController()) {
                 )
             }
             composable(Routes.REWARD) {
-                PlaceholderScreen("적립", onOpenSettings = { navController.navigate(Routes.SETTINGS) })
+                RewardScreen(onOpenSettings = { navController.navigate(Routes.SETTINGS) })
             }
             composable(Routes.FEEDBACK) {
                 FeedbackScreen(onBack = { navController.popBackStack() })

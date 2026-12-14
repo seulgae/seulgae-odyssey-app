@@ -3,6 +3,7 @@ package com.seulgae.odyssey.app
 import android.content.Context
 import androidx.room.Room
 import com.seulgae.odyssey.app.data.AppDatabase
+import com.seulgae.odyssey.app.reward.data.RewardRepository
 import com.seulgae.odyssey.app.todo.data.TodoRepository
 import java.time.Clock
 
@@ -20,5 +21,9 @@ class AppContainer(
 
     val todoRepository: TodoRepository by lazy {
         TodoRepository(database.todoDao(), database, clock)
+    }
+
+    val rewardRepository: RewardRepository by lazy {
+        RewardRepository(database.rewardDao(), clock)
     }
 }
