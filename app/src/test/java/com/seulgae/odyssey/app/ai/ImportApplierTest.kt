@@ -113,4 +113,17 @@ class ImportApplierTest {
         assertEquals("메모", all.single().memo)
         assertEquals(false, all.single().completed)
     }
+
+    @Test
+    fun 같은_새로_만듦_행을_두_번_반영하면_두_번째는_실패하고_건수가_그대로다() = runBlocking {
+        val rows = listOf(create("A"), create("B"))
+        assertEquals(2, applier.apply(rows))
+        try {
+            applier.apply(rows)
+            fail("예외가 나야 해요")
+        } catch (e: IllegalStateException) {
+            assertEquals("미리보기 이후 할 일이 바뀌었어요. 다시 미리보기 해 주세요", e.message)
+        }
+        assertEquals(2, repo.all().size)
+    }
 }

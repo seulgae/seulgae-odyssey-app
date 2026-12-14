@@ -79,4 +79,20 @@ class ImportViewModelTest {
         assertEquals(2, repo.all().size)
         assertEquals(false, vm.applying.value)
     }
+
+    @Test
+    fun 진행_중이던_미리보기는_반영이_시작되면_결과를_올리지_않는다() = runBlocking {
+        val vm = ImportViewModel(repo, "")
+        val raw = """{"todos":[{"title":"A"},{"title":"B"}]}"""
+        vm.preview(raw)
+        withTimeout(10_000) { while (vm.preview.value == null) delay(10) }
+
+        vm.preview(raw) // 아직 끝나지 않은 미리보기
+        vm.apply()
+        withTimeout(10_000) { while (vm.applied.value == null) delay(10) }
+        delay(300)
+
+        assertEquals(null, vm.preview.value)
+        assertEquals(2, repo.all().size)
+    }
 }

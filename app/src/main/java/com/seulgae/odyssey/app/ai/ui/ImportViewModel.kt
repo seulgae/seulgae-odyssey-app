@@ -32,6 +32,9 @@ class ImportViewModel(
     private val _applied = MutableStateFlow<Int?>(null)
     val applied: StateFlow<Int?> = _applied
 
+    /** 미리보기·반영이 시작될 때마다 올린다. 낡은 미리보기 결과를 버리는 데 쓴다. */
+    private var generation = 0
+
     private val _applying = MutableStateFlow(false)
 
     /** 반영 중이면 true. 이 동안 미리보기·반영은 무시한다. */
@@ -49,12 +52,15 @@ class ImportViewModel(
     /** [raw]를 기존 할 일과 견줘 미리보기를 만든다. */
     fun preview(raw: String) {
         if (_applying.value) return
+        val mine = ++generation
         viewModelScope.launch {
-            _preview.value = try {
+            val result = try {
                 ImportPreview.Ready(ImportPlanner.plan(raw, repo.all()))
             } catch (e: PasteException) {
                 ImportPreview.Failed(e.errors)
             }
+            // 그 사이 새 미리보기나 반영이 시작됐다면 이 결과는 낡았으니 올리지 않는다.
+            if (mine == generation && !_applying.value) _preview.value = result
         }
     }
 
@@ -65,6 +71,7 @@ class ImportViewModel(
     fun apply() {
         if (_applying.value) return
         val ready = _preview.value as? ImportPreview.Ready ?: return
+        generation++
         _applying.value = true
         _preview.value = null
         viewModelScope.launch {
