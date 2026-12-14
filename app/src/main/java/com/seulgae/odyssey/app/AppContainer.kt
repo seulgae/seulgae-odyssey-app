@@ -1,6 +1,9 @@
 package com.seulgae.odyssey.app
 
 import android.content.Context
+import androidx.room.Room
+import com.seulgae.odyssey.app.data.AppDatabase
+import com.seulgae.odyssey.app.todo.data.TodoRepository
 import java.time.Clock
 
 /**
@@ -10,4 +13,12 @@ import java.time.Clock
 class AppContainer(
     val context: Context,
     val clock: Clock = Clock.systemDefaultZone(),
-)
+) {
+    val database: AppDatabase by lazy {
+        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME).build()
+    }
+
+    val todoRepository: TodoRepository by lazy {
+        TodoRepository(database.todoDao(), database, clock)
+    }
+}
