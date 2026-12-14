@@ -6,3 +6,4 @@ keystore.properties
 build/
 .idea/
 .kotlin/
+*.keystore
