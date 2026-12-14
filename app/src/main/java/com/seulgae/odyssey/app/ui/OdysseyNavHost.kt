@@ -1,7 +1,7 @@
 package com.seulgae.odyssey.app.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -25,6 +24,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.seulgae.odyssey.app.todo.ui.PlannerScreen
+import com.seulgae.odyssey.app.todo.ui.TodayScreen
 
 /** 화면 경로 상수 */
 object Routes {
@@ -50,6 +51,8 @@ fun OdysseyNavHost(navController: NavHostController = rememberNavController()) {
     val showTabs = currentRoute != Routes.SETTINGS
 
     Scaffold(
+        // 안쪽 화면의 Scaffold가 상태 표시줄 여백을 처리하므로 바깥에서는 중복해 주지 않는다.
+        contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (showTabs) {
                 NavigationBar {
@@ -75,13 +78,21 @@ fun OdysseyNavHost(navController: NavHostController = rememberNavController()) {
         NavHost(
             navController = navController,
             startDestination = Routes.TODAY,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable(Routes.TODAY) {
-                PlaceholderScreen("오늘", onOpenSettings = { navController.navigate(Routes.SETTINGS) })
+                TodayScreen(
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenFeedback = { /* TODO(Task 5): AI 피드백 화면 연결 */ },
+                    onOpenImport = { /* TODO(Task 6): AI로 한 번에 넣기 연결 */ },
+                )
             }
             composable(Routes.PLANNER) {
-                PlaceholderScreen("플래너", onOpenSettings = { navController.navigate(Routes.SETTINGS) })
+                PlannerScreen(
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenFeedback = { /* TODO(Task 5): AI 피드백 화면 연결 */ },
+                    onOpenImport = { /* TODO(Task 6): AI로 한 번에 넣기 연결 */ },
+                )
             }
             composable(Routes.REWARD) {
                 PlaceholderScreen("적립", onOpenSettings = { navController.navigate(Routes.SETTINGS) })
@@ -121,7 +132,5 @@ private fun PlaceholderScreen(
                 },
             )
         },
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {}
-    }
+    ) { _ -> }
 }
