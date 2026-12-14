@@ -19,7 +19,7 @@ class OdysseyApp : Application() {
         container = AppContainer(this)
         // 시작할 때마다 저장된 설정대로 예약을 맞춘다(메인 스레드를 막지 않는다).
         appScope.launch {
-            SummaryScheduler.schedule(this@OdysseyApp, container.settingsStore.current(), container.clock)
+            SummaryScheduler.ensureScheduled(this@OdysseyApp, container.settingsStore.current(), container.clock)
         }
     }
 }

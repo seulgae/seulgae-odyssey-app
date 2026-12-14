@@ -30,7 +30,10 @@ class DailySummaryWorker(context: Context, params: WorkerParameters) : Coroutine
             if (summary != null) show(summary)
         } finally {
             // 알림 처리에 실패해도 내일 알림은 이어지도록 다시 예약한다.
-            SummaryScheduler.schedule(applicationContext, container.settingsStore.current(), container.clock)
+            // 설정은 미리 읽어 둔다: REPLACE는 지금 실행 중인 이 작업을 취소 표시하므로, 예약이 마지막 동작이어야
+            // (그 뒤에 중단 가능한 호출이 없어야) 한다. 새 작업은 같은 트랜잭션에서 등록되어 남는다.
+            val settings = container.settingsStore.current()
+            SummaryScheduler.schedule(applicationContext, settings, container.clock)
         }
         return Result.success()
     }

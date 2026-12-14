@@ -37,6 +37,7 @@ androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTes
 
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serializationJson" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "workManager" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "workManager" }
 
 [plugins]
