@@ -25,6 +25,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.seulgae.odyssey.app.ai.ui.FeedbackScreen
+import com.seulgae.odyssey.app.ai.ui.ImportScreen
 import com.seulgae.odyssey.app.todo.ui.PlannerScreen
 import com.seulgae.odyssey.app.todo.ui.TodayScreen
 
@@ -35,6 +36,7 @@ object Routes {
     const val REWARD = "reward"
     const val SETTINGS = "settings"
     const val FEEDBACK = "feedback"
+    const val IMPORT = "import"
 }
 
 private class TabItem(val route: String, val label: String)
@@ -50,7 +52,8 @@ private val tabs = listOf(
 fun OdysseyNavHost(navController: NavHostController = rememberNavController()) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showTabs = currentRoute != Routes.SETTINGS && currentRoute != Routes.FEEDBACK
+    val showTabs = currentRoute != Routes.SETTINGS && currentRoute != Routes.FEEDBACK &&
+        currentRoute != Routes.IMPORT
 
     Scaffold(
         // 안쪽 화면의 Scaffold가 상태 표시줄 여백을 처리하므로 바깥에서는 중복해 주지 않는다.
@@ -86,14 +89,14 @@ fun OdysseyNavHost(navController: NavHostController = rememberNavController()) {
                 TodayScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onOpenFeedback = { navController.navigate(Routes.FEEDBACK) },
-                    onOpenImport = { /* TODO(Task 6): AI로 한 번에 넣기 연결 */ },
+                    onOpenImport = { navController.navigate(Routes.IMPORT) },
                 )
             }
             composable(Routes.PLANNER) {
                 PlannerScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onOpenFeedback = { navController.navigate(Routes.FEEDBACK) },
-                    onOpenImport = { /* TODO(Task 6): AI로 한 번에 넣기 연결 */ },
+                    onOpenImport = { navController.navigate(Routes.IMPORT) },
                 )
             }
             composable(Routes.REWARD) {
@@ -101,6 +104,9 @@ fun OdysseyNavHost(navController: NavHostController = rememberNavController()) {
             }
             composable(Routes.FEEDBACK) {
                 FeedbackScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.IMPORT) {
+                ImportScreen(onBack = { navController.popBackStack() })
             }
             composable(Routes.SETTINGS) {
                 PlaceholderScreen("설정", onBack = { navController.popBackStack() })
