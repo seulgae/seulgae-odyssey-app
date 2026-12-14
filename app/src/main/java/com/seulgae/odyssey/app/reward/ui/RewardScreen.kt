@@ -94,16 +94,20 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshToday() }
-    LaunchedEffect(error) {
-        error?.let {
-            snackbar.showSnackbar(it)
-            vm.clearError()
-        }
-    }
-
     var spendForm by remember { mutableStateOf<SpendForm?>(null) }
     var deleteTarget by remember { mutableStateOf<Spend?>(null) }
     var editingSetting by remember { mutableStateOf(false) }
+
+    // 시트가 열려 있으면 오류는 시트 안에 보여 주고, 그 밖의 오류만 스낵바로 알린다.
+    val sheetOpen = spendForm != null || editingSetting
+    LaunchedEffect(error, sheetOpen) {
+        if (!sheetOpen) {
+            error?.let {
+                snackbar.showSnackbar(it)
+                vm.clearError()
+            }
+        }
+    }
 
     Scaffold(
         containerColor = OdysseyTokens.bg,
@@ -209,7 +213,12 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
                 month = (target as? SpendForm.Edit)?.let { YearMonth.from(it.spend.spentOn) } ?: summary.month,
                 today = state.today,
                 busy = state.busy,
-                onClose = { spendForm = null },
+                error = error,
+                onEdited = vm::clearError,
+                onClose = {
+                    spendForm = null
+                    vm.clearError()
+                },
                 onSubmit = { amount, date, memo ->
                     val done = { spendForm = null }
                     when (target) {
@@ -240,7 +249,10 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
 
     if (editingSetting && state.summary?.isCurrentMonth == true) {
         ModalBottomSheet(
-            onDismissRequest = { editingSetting = false },
+            onDismissRequest = {
+                editingSetting = false
+                vm.clearError()
+            },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = OdysseyTokens.surface,
         ) {
@@ -259,7 +271,13 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
                     color = OdysseyTokens.muted,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                SettingForm(initial = state.setting, busy = state.busy, submitLabel = "저장") { limit, n, x ->
+                SettingForm(
+                    initial = state.setting,
+                    busy = state.busy,
+                    submitLabel = "저장",
+                    error = error,
+                    onEdited = vm::clearError,
+                ) { limit, n, x ->
                     vm.saveSetting(limit, n, x) { editingSetting = false }
                 }
             }
@@ -389,15 +407,18 @@ private fun SettingForm(
     initial: RewardSetting?,
     busy: Boolean,
     submitLabel: String,
+    error: String? = null,
+    onEdited: () -> Unit = {},
     onSubmit: (limit: Int, n: Int, x: Int) -> Unit,
 ) {
     var limit by remember { mutableStateOf(initial?.monthlyLimit?.toString().orEmpty()) }
     var n by remember { mutableStateOf(initial?.completionsPerReward?.toString().orEmpty()) }
     var x by remember { mutableStateOf(initial?.rewardAmount?.toString().orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NumberField(limit, { limit = it }, "월 한도", "원")
-        NumberField(n, { n = it }, "적립에 필요한 완료 건수", "건")
-        NumberField(x, { x = it }, "적립 금액", "원")
+        NumberField(limit, { limit = it; onEdited() }, "월 한도", "원")
+        NumberField(n, { n = it; onEdited() }, "적립에 필요한 완료 건수", "건")
+        NumberField(x, { x = it; onEdited() }, "적립 금액", "원")
+        ErrorText(error)
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
             Button(
                 onClick = { onSubmit(limit.toIntOrNull() ?: 0, n.toIntOrNull() ?: 0, x.toIntOrNull() ?: 0) },
@@ -415,6 +436,8 @@ private fun SpendFormSheet(
     month: YearMonth,
     today: LocalDate,
     busy: Boolean,
+    error: String?,
+    onEdited: () -> Unit,
     onClose: () -> Unit,
     onSubmit: (amount: Int, date: LocalDate, memo: String?) -> Unit,
 ) {
@@ -441,7 +464,7 @@ private fun SpendFormSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(if (editing == null) "사용 기록 추가" else "사용 기록 수정", style = MaterialTheme.typography.titleLarge)
-            NumberField(amount, { amount = it }, "금액", "원")
+            NumberField(amount, { amount = it; onEdited() }, "금액", "원")
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("사용한 날", style = MaterialTheme.typography.labelMedium, color = OdysseyTokens.muted)
                 OutlinedButton(onClick = { pickingDate = true }, modifier = Modifier.fillMaxWidth()) {
@@ -450,11 +473,15 @@ private fun SpendFormSheet(
             }
             OutlinedTextField(
                 value = memo,
-                onValueChange = { memo = it.take(RewardRepository.MEMO_MAX) },
+                onValueChange = {
+                    memo = it.take(RewardRepository.MEMO_MAX)
+                    onEdited()
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("메모 (선택)") },
                 supportingText = { Text("${memo.length}/${RewardRepository.MEMO_MAX}") },
             )
+            ErrorText(error)
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onClose) { Text("취소") }
                 Button(
@@ -482,6 +509,7 @@ private fun SpendFormSheet(
                     onClick = {
                         pickerState.selectedDateMillis?.let {
                             date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                            onEdited()
                         }
                         pickingDate = false
                     },
@@ -491,5 +519,13 @@ private fun SpendFormSheet(
         ) {
             DatePicker(state = pickerState)
         }
+    }
+}
+
+/** 시트 안에 보여 주는 오류 문구. */
+@Composable
+private fun ErrorText(message: String?) {
+    if (message != null) {
+        Text(message, color = OdysseyTokens.danger, style = MaterialTheme.typography.bodyMedium)
     }
 }
