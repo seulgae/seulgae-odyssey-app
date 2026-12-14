@@ -52,13 +52,16 @@ class ImportViewModel(
         }
     }
 
-    /** 미리보기를 저장한다. 그 사이 할 일이 사라졌다면 아무것도 저장하지 않고 오류로 보여 준다. */
+    /**
+     * 미리보기를 저장한다. 두 번 눌러도 한 번만 저장하도록 미리보기를 먼저 비운 뒤 시작한다.
+     * 그 사이 할 일이 사라졌다면 아무것도 저장하지 않고 오류로 보여 준다.
+     */
     fun apply() {
         val ready = _preview.value as? ImportPreview.Ready ?: return
+        _preview.value = null
         viewModelScope.launch {
             try {
                 _applied.value = applier.apply(ready.rows)
-                _preview.value = null
             } catch (e: IllegalStateException) {
                 _preview.value = ImportPreview.Failed(listOf("${e.message}. 다시 미리보기를 눌러 주세요"))
             }
