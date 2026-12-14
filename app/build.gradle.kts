@@ -41,6 +41,11 @@ android {
         buildConfig = true
     }
 
+    lint {
+        // minSdk 26보다 높은 API 호출이 경고로 묻히지 않게 오류로 올린다.
+        error += "NewApi"
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

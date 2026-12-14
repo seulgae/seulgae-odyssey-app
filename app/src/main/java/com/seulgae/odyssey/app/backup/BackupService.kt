@@ -4,10 +4,14 @@ import androidx.room.withTransaction
 import com.seulgae.odyssey.app.data.AppDatabase
 import com.seulgae.odyssey.app.settings.NotificationSettings
 import com.seulgae.odyssey.app.settings.SettingsStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.LocalDate
+
+/** [BackupService.replaceAll] 결과. 데이터는 두 경우 모두 교체됐다. */
+enum class ReplaceResult { COMPLETE, NOTIFICATION_FAILED }
 
 /**
  * 모든 데이터를 JSON 한 덩어리로 내보내고, 그 JSON으로 통째로 바꾼다.
@@ -47,9 +51,9 @@ class BackupService(
 
     /**
      * 파일을 모두 검사한 뒤에만 DB를 건드린다. 한 트랜잭션으로 비우고 넣으므로 중간에 실패하면 기존 데이터가 그대로다.
-     * 알림 설정은 DB 교체가 끝난 뒤 저장하고 예약을 다시 맞춘다.
+     * 알림 설정은 DB 교체가 끝난 뒤 저장하고 예약을 다시 맞춘다(실패하면 [ReplaceResult.NOTIFICATION_FAILED]).
      */
-    suspend fun replaceAll(text: String) {
+    suspend fun replaceAll(text: String): ReplaceResult {
         val file = withContext(Dispatchers.Default) { BackupCodec.decode(text) }
         val todos = file.todos.map { it.toEntity() }
         val settings = file.rewardSettings.map { it.toEntity() }
@@ -66,7 +70,15 @@ class BackupService(
             rewardDao.insertSettings(settings)
             rewardDao.insertSpends(spends)
         }
-        settingsStore.update(notification)
-        rescheduleNotifications(notification)
+        // 이미 교체가 끝났으므로 알림 단계의 실패는 치명적이지 않다. 부분 성공으로 알린다.
+        return try {
+            settingsStore.update(notification)
+            rescheduleNotifications(notification)
+            ReplaceResult.COMPLETE
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ReplaceResult.NOTIFICATION_FAILED
+        }
     }
 }

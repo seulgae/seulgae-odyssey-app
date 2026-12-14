@@ -203,6 +203,19 @@ class BackupServiceTest {
     }
 
     @Test
+    fun `커밋 뒤 알림 단계가 실패하면 데이터는 바뀌고 부분 성공을 알린다`() = runBlocking {
+        populate()
+        val text = service.export()
+        wipe()
+        val failing = BackupService(db, store, clock) { throw IllegalStateException("예약 실패") }
+        assertEquals(ReplaceResult.NOTIFICATION_FAILED, failing.replaceAll(text))
+        assertEquals(todos, db.todoDao().all())
+        assertEquals(settings, db.rewardDao().allSettings())
+        assertEquals(spends, db.rewardDao().allSpends())
+        assertEquals(ReplaceResult.COMPLETE, service.replaceAll(text))
+    }
+
+    @Test
     fun `파일 이름은 시계의 날짜를 쓴다`() {
         assertEquals("odyssey-backup-2026-12-14.json", service.suggestedFileName())
     }

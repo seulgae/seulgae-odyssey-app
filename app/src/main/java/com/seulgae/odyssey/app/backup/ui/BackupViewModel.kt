@@ -8,6 +8,7 @@ import com.seulgae.odyssey.app.AppContainer
 import com.seulgae.odyssey.app.backup.BackupException
 import com.seulgae.odyssey.app.backup.BackupPreview
 import com.seulgae.odyssey.app.backup.BackupService
+import com.seulgae.odyssey.app.backup.ReplaceResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -71,6 +72,8 @@ class BackupViewModel(
                 _messages.trySend(e.message ?: READ_FAILED)
             } catch (e: Exception) {
                 _messages.trySend(READ_FAILED)
+            } catch (e: OutOfMemoryError) {
+                _messages.trySend(READ_FAILED)
             } finally {
                 _busy.value = false
             }
@@ -86,9 +89,14 @@ class BackupViewModel(
         if (!begin()) return
         viewModelScope.launch {
             try {
-                service.replaceAll(target.text)
+                val result = service.replaceAll(target.text)
                 _pending.value = null
-                _messages.trySend("불러왔어요")
+                _messages.trySend(
+                    when (result) {
+                        ReplaceResult.COMPLETE -> "불러왔어요"
+                        ReplaceResult.NOTIFICATION_FAILED -> "불러왔어요. 알림 설정은 설정 화면에서 다시 확인해 주세요"
+                    },
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BackupException) {
