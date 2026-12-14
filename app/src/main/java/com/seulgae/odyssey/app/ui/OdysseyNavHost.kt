@@ -24,6 +24,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.seulgae.odyssey.app.ai.ui.FeedbackScreen
 import com.seulgae.odyssey.app.todo.ui.PlannerScreen
 import com.seulgae.odyssey.app.todo.ui.TodayScreen
 
@@ -33,6 +34,7 @@ object Routes {
     const val PLANNER = "planner"
     const val REWARD = "reward"
     const val SETTINGS = "settings"
+    const val FEEDBACK = "feedback"
 }
 
 private class TabItem(val route: String, val label: String)
@@ -48,7 +50,7 @@ private val tabs = listOf(
 fun OdysseyNavHost(navController: NavHostController = rememberNavController()) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showTabs = currentRoute != Routes.SETTINGS
+    val showTabs = currentRoute != Routes.SETTINGS && currentRoute != Routes.FEEDBACK
 
     Scaffold(
         // 안쪽 화면의 Scaffold가 상태 표시줄 여백을 처리하므로 바깥에서는 중복해 주지 않는다.
@@ -83,19 +85,22 @@ fun OdysseyNavHost(navController: NavHostController = rememberNavController()) {
             composable(Routes.TODAY) {
                 TodayScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                    onOpenFeedback = { /* TODO(Task 5): AI 피드백 화면 연결 */ },
+                    onOpenFeedback = { navController.navigate(Routes.FEEDBACK) },
                     onOpenImport = { /* TODO(Task 6): AI로 한 번에 넣기 연결 */ },
                 )
             }
             composable(Routes.PLANNER) {
                 PlannerScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                    onOpenFeedback = { /* TODO(Task 5): AI 피드백 화면 연결 */ },
+                    onOpenFeedback = { navController.navigate(Routes.FEEDBACK) },
                     onOpenImport = { /* TODO(Task 6): AI로 한 번에 넣기 연결 */ },
                 )
             }
             composable(Routes.REWARD) {
                 PlaceholderScreen("적립", onOpenSettings = { navController.navigate(Routes.SETTINGS) })
+            }
+            composable(Routes.FEEDBACK) {
+                FeedbackScreen(onBack = { navController.popBackStack() })
             }
             composable(Routes.SETTINGS) {
                 PlaceholderScreen("설정", onBack = { navController.popBackStack() })
