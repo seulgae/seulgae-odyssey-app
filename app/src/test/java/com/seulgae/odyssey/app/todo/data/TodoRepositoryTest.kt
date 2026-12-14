@@ -5,7 +5,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.seulgae.odyssey.app.data.AppDatabase
 import com.seulgae.odyssey.app.todo.Priority
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -186,10 +189,18 @@ class TodoRepositoryTest {
     }
 
     @Test
-    fun `observeAll 은 변경 후 새 목록을 내보낸다`() = runBlocking {
-        assertTrue(repo.observeAll().first().isEmpty())
-        repo.create(draft("a"))
-        assertEquals(listOf("a"), repo.observeAll().first().map { it.title })
+    fun `observeAll 은 변경 후 같은 구독으로 새 목록을 내보낸다`() = runBlocking {
+        val emissions = Channel<List<String>>(Channel.UNLIMITED)
+        val job = launch(Dispatchers.Default) {
+            repo.observeAll().collect { list -> emissions.send(list.map { it.title }) }
+        }
+        try {
+            assertEquals(emptyList<String>(), withTimeout(5_000) { emissions.receive() })
+            repo.create(draft("a"))
+            assertEquals(listOf("a"), withTimeout(5_000) { emissions.receive() })
+        } finally {
+            job.cancel()
+        }
     }
 
     @Test
