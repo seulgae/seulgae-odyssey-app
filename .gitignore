@@ -1,1 +1,8 @@
 .superpowers/
+local.properties
+keystore.properties
+*.jks
+.gradle/
+build/
+.idea/
+.kotlin/

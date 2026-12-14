@@ -1,0 +1,13 @@
+package com.seulgae.odyssey.app
+
+import android.content.Context
+import java.time.Clock
+
+/**
+ * 수동 의존성 컨테이너. 이후 작업에서 저장소·스토어를 프로퍼티로 추가한다.
+ * "오늘"은 항상 [clock]에서 구한다(테스트에서 고정 가능).
+ */
+class AppContainer(
+    val context: Context,
+    val clock: Clock = Clock.systemDefaultZone(),
+)
