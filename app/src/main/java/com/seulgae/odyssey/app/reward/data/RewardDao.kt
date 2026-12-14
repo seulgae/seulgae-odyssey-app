@@ -31,4 +31,24 @@ interface RewardDao {
 
     @Query("DELETE FROM reward_spends WHERE id = :id")
     suspend fun deleteSpend(id: Long)
+
+    @Query("SELECT * FROM reward_settings ORDER BY month")
+    suspend fun allSettings(): List<RewardSettingEntity>
+
+    @Query("SELECT * FROM reward_spends ORDER BY id")
+    suspend fun allSpends(): List<SpendEntity>
+
+    /** 불러오기용. 먼저 [clearSettings]로 비운 뒤 넣는다. */
+    @Insert
+    suspend fun insertSettings(entities: List<RewardSettingEntity>)
+
+    /** 불러오기용. id를 그대로 보존해 넣는다. */
+    @Insert
+    suspend fun insertSpends(entities: List<SpendEntity>)
+
+    @Query("DELETE FROM reward_settings")
+    suspend fun clearSettings()
+
+    @Query("DELETE FROM reward_spends")
+    suspend fun clearSpends()
 }

@@ -2,7 +2,9 @@ package com.seulgae.odyssey.app
 
 import android.content.Context
 import androidx.room.Room
+import com.seulgae.odyssey.app.backup.BackupService
 import com.seulgae.odyssey.app.data.AppDatabase
+import com.seulgae.odyssey.app.notify.SummaryScheduler
 import com.seulgae.odyssey.app.reward.data.RewardRepository
 import com.seulgae.odyssey.app.settings.SettingsStore
 import com.seulgae.odyssey.app.todo.data.TodoRepository
@@ -29,4 +31,8 @@ class AppContainer(
     }
 
     val settingsStore: SettingsStore by lazy { SettingsStore(context) }
+
+    val backupService: BackupService by lazy {
+        BackupService(database, settingsStore, clock) { SummaryScheduler.schedule(context, it, clock) }
+    }
 }

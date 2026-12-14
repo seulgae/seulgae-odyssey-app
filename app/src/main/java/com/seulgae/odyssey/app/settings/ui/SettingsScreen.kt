@@ -26,6 +26,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -55,6 +57,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.seulgae.odyssey.app.BuildConfig
 import com.seulgae.odyssey.app.OdysseyApp
+import com.seulgae.odyssey.app.backup.ui.BackupSection
+import com.seulgae.odyssey.app.backup.ui.BackupViewModel
 import com.seulgae.odyssey.app.ui.theme.OdysseyTokens
 import java.time.LocalTime
 
@@ -66,7 +70,7 @@ private fun hasNotificationPermission(context: android.content.Context): Boolean
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
 
-/** 설정 화면: 아침 요약 알림, 데이터(Task 9에서 연결), 앱 정보. */
+/** 설정 화면: 아침 요약 알림, 데이터 내보내기·불러오기, 앱 정보. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -74,6 +78,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val container = (context.applicationContext as OdysseyApp).container
     val vm: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
     val settings by vm.settings.collectAsState()
+    val backupVm: BackupViewModel = viewModel(factory = BackupViewModel.factory(container))
+    val snackbar = remember { SnackbarHostState() }
 
     var permissionGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -103,6 +109,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     Scaffold(
         containerColor = OdysseyTokens.bg,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("설정") },
@@ -171,10 +178,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Section("데이터") {
-                // 내보내기·불러오기는 이후 작업에서 연결한다.
-                DisabledRow("내보내기")
-                Divider()
-                DisabledRow("불러오기")
+                BackupSection(backupVm, snackbar)
             }
 
             Section("앱 정보") {
@@ -218,15 +222,6 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun Divider() {
     androidx.compose.material3.HorizontalDivider(color = OdysseyTokens.line)
-}
-
-@Composable
-private fun DisabledRow(label: String) {
-    Text(
-        label,
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        color = OdysseyTokens.muted.copy(alpha = 0.6f),
-    )
 }
 
 /** 24시간제 시각 선택 대화상자. */

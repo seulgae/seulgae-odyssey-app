@@ -189,6 +189,14 @@ class TodoRepositoryTest {
     }
 
     @Test
+    fun `deleteAll 은 999개가 넘는 id도 나눠서 지운다`() = runBlocking {
+        val ids = (1..1200).map { repo.create(draft("t$it")) }
+        val keep = repo.create(draft("남김"))
+        repo.deleteAll(ids)
+        assertEquals(listOf(keep), repo.all().map { it.id })
+    }
+
+    @Test
     fun `observeAll 은 변경 후 같은 구독으로 새 목록을 내보낸다`() = runBlocking {
         val emissions = Channel<List<String>>(Channel.UNLIMITED)
         val job = launch(Dispatchers.Default) {

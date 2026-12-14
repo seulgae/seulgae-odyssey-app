@@ -99,8 +99,10 @@ class TodoRepository(
 
     suspend fun delete(id: Long) = dao.deleteByIds(listOf(id))
 
+    /** API 26~29의 SQL 변수 한도(999)를 넘지 않도록 [DELETE_CHUNK]개씩 나눠 한 트랜잭션으로 지운다. */
     suspend fun deleteAll(ids: Collection<Long>) {
-        if (ids.isNotEmpty()) dao.deleteByIds(ids)
+        if (ids.isEmpty()) return
+        transaction { ids.chunked(DELETE_CHUNK).forEach { dao.deleteByIds(it) } }
     }
 
     suspend fun <T> transaction(block: suspend () -> T): T = db.withTransaction(block)
@@ -109,5 +111,9 @@ class TodoRepository(
     private suspend fun modify(id: Long, change: (TodoEntity) -> TodoEntity) = transaction {
         val current = dao.get(id) ?: return@transaction
         dao.update(change(current).copy(updatedAt = now()))
+    }
+
+    private companion object {
+        const val DELETE_CHUNK = 500
     }
 }
