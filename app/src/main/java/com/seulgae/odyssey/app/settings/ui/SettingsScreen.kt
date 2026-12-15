@@ -59,6 +59,8 @@ import com.seulgae.odyssey.app.BuildConfig
 import com.seulgae.odyssey.app.OdysseyApp
 import com.seulgae.odyssey.app.backup.ui.BackupSection
 import com.seulgae.odyssey.app.backup.ui.BackupViewModel
+import com.seulgae.odyssey.app.sync.ui.ServerSyncSection
+import com.seulgae.odyssey.app.sync.ui.ServerSyncViewModel
 import com.seulgae.odyssey.app.ui.theme.OdysseyTokens
 import java.time.LocalTime
 
@@ -79,6 +81,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val vm: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
     val settings by vm.settings.collectAsState()
     val backupVm: BackupViewModel = viewModel(factory = BackupViewModel.factory(container))
+    val syncVm: ServerSyncViewModel = viewModel(factory = ServerSyncViewModel.factory(container))
     val snackbar = remember { SnackbarHostState() }
     val error by vm.error.collectAsState()
     LaunchedEffect(error) {
@@ -182,6 +185,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                         }) { Text("알림 설정 열기") }
                     }
                 }
+            }
+
+            Section("서버 연결") {
+                ServerSyncSection(syncVm, snackbar)
             }
 
             Section("데이터") {
