@@ -53,7 +53,9 @@ object SyncPlanner {
 
         val serverTodos = snapshot.todos.associateBy { it.id }
         // 이미 서버 번호가 있는 폰 할 일이 쓰는 서버 할 일은 짝짓기 후보에서 뺀다.
-        val taken = todos.mapNotNull { it.serverId }.toMutableSet()
+        // 폰에서 지운 기록의 서버 할 일도 뺀다. 지우고 같은 제목으로 다시 만든 할 일이 지운 행과 짝지어지면 서버가 거절한다.
+        val deletedTodoIds = deletions.filter { it.kind == SyncDeletionEntity.TODO }.map { it.serverId }
+        val taken = (todos.mapNotNull { it.serverId } + deletedTodoIds).toMutableSet()
         val candidates = snapshot.todos.sortedBy { it.id }.filter { it.id !in taken }.toMutableList()
 
         val pairings = linkedMapOf<String, Long>()
@@ -71,28 +73,26 @@ object SyncPlanner {
                 match?.id
             }
             when {
-                t.serverId != null -> updated++
+                t.serverId != null -> if (t.serverId in serverTodos) updated++
                 serverId == null -> created++
             }
             upsert(key, serverId, t)
         }
 
         val spendUpserts = spends.map { s ->
-            if (s.serverId != null) updated++ else created++
             SyncSpendUpsertJson(
                 clientKey = "s:${s.id}", serverId = s.serverId, amount = s.amount,
                 spentOn = s.spentOn.toString(), kind = s.kind.name, memo = s.memo,
             )
         }
 
-        val deletedTodoIds = deletions.filter { it.kind == SyncDeletionEntity.TODO }.map { it.serverId }
         val deletedSpendIds = deletions.filter { it.kind == SyncDeletionEntity.SPEND }.map { it.serverId }
-        val spendIdsInSnapshot = snapshot.spends.map { it.id }.toSet()
         val deletedTodosInSnapshot = deletedTodoIds.filter { it in serverTodos }
-        val deleted = deletedTodosInSnapshot.size + deletedSpendIds.count { it in spendIdsInSnapshot }
+        // created·updated·deleted는 확인 창 문구("할 일 N개")에 맞춰 할 일만 센다.
+        val deleted = deletedTodosInSnapshot.size
 
-        // 수정·삭제 대상 서버 할 일 번호.
-        val touched = (todos.mapNotNull { it.serverId } + deletedTodosInSnapshot).filter { it in serverTodos }.toSet()
+        // 폰이 고치거나(짝지은 것 포함) 지울 서버 할 일 번호.
+        val touched = (upserts.mapNotNull { it.serverId } + deletedTodosInSnapshot).filter { it in serverTodos }.toSet()
         val webChanged = if (lastSyncAt == null) 0 else touched.count { id ->
             val at = serverTodos.getValue(id).updatedAt?.let(::parseInstant)
             at != null && at.isAfter(lastSyncAt)

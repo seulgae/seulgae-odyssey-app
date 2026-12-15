@@ -136,15 +136,15 @@ class SyncPlannerTest {
             spends = listOf(spend(1, serverId = 3), spend(2, kind = SpendKind.PREVIOUS)),
             snapshot = snap(spends = listOf(SyncSpendJson(3, 1000, "2026-12-20", "SPEND"))),
         )
-        assertEquals(1, p.updated)
-        assertEquals(1, p.created)
+        assertEquals(0, p.updated)
+        assertEquals(0, p.created)
         assertEquals(3L, p.request.spends.first { it.clientKey == "s:1" }.serverId)
         assertEquals("PREVIOUS", p.request.spends.first { it.clientKey == "s:2" }.kind)
         assertEquals("2026-12-20", p.request.spends[0].spentOn)
     }
 
     @Test
-    fun 삭제는_서버에_있는_것만_센고_기록은_모두_보낸다() {
+    fun 삭제는_서버에_있는_것만_세고_기록은_모두_보낸다() {
         val p = plan(
             deletions = listOf(
                 SyncDeletionEntity(1, SyncDeletionEntity.TODO, 7),
@@ -153,7 +153,7 @@ class SyncPlannerTest {
             ),
             snapshot = snap(listOf(sTodo(7)), listOf(SyncSpendJson(3, 1000, "2026-12-20", "SPEND"))),
         )
-        assertEquals(2, p.deleted)
+        assertEquals(1, p.deleted)
         assertEquals(listOf(7L, 99L), p.request.deletedTodoIds)
         assertEquals(listOf(3L), p.request.deletedSpendIds)
         assertEquals(0, p.webOnly)
@@ -178,6 +178,37 @@ class SyncPlannerTest {
         assertEquals(2, p.webChanged)
         assertEquals(1, p.webOnly)
         assertFalse(p.firstSync)
+    }
+
+    @Test
+    fun 짝지은_서버_할일도_웹에서_바뀐_개수에_센다() {
+        val p = plan(
+            todos = listOf(todo(1, title = "A")),
+            snapshot = snap(listOf(sTodo(7, title = "A", updatedAt = "2026-12-14T12:00:00Z"))),
+            last = Instant.parse("2026-12-14T00:00:00Z"),
+        )
+        assertEquals(1, p.merged)
+        assertEquals(1, p.webChanged)
+    }
+
+    @Test
+    fun 지운_기록의_서버_할일에는_같은_제목_새_할일을_짝짓지_않는다() {
+        val p = plan(
+            todos = listOf(todo(1, title = "A")),
+            deletions = listOf(SyncDeletionEntity(1, SyncDeletionEntity.TODO, 7)),
+            snapshot = snap(listOf(sTodo(7, title = "A"))),
+        )
+        assertEquals(0, p.merged)
+        assertEquals(1, p.created)
+        assertNull(p.request.todos.single().serverId)
+        assertEquals(listOf(7L), p.request.deletedTodoIds)
+    }
+
+    @Test
+    fun 서버에_없는_serverId는_고칠_개수에_세지_않는다() {
+        val p = plan(todos = listOf(todo(1, serverId = 99)), snapshot = snap(listOf(sTodo(7, title = "다른"))))
+        assertEquals(0, p.updated)
+        assertEquals(0, p.created)
     }
 
     @Test
