@@ -21,12 +21,14 @@ private fun style(size: Int, weight: FontWeight, line: Int) = TextStyle(
     fontWeight = weight,
     fontSize = size.sp,
     lineHeight = line.sp,
-    color = OdysseyTokens.text,
 )
 
 private val base = Typography()
 
-/** 기본 Material3 글자 스타일 전부에 Pretendard를 입힌다. 아래에서 고른 8개는 크기·굵기도 직접 정한다. */
+/**
+ * 기본 Material3 글자 스타일 전부에 Pretendard를 입힌다. 아래에서 고른 8개는 크기·굵기도 직접 정한다.
+ * 글자색은 정하지 않는다: 바탕(스낵바·버튼 등)에 맞는 색이 colorScheme 에서 오도록.
+ */
 val OdysseyTypography = Typography(
     displayLarge = base.displayLarge.copy(fontFamily = Pretendard),
     displayMedium = base.displayMedium.copy(fontFamily = Pretendard),
