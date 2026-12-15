@@ -32,6 +32,10 @@ interface TodoDao {
     @Query("DELETE FROM todos")
     suspend fun clear()
 
+    /** 계정이 바뀌어 서버 번호가 더는 맞지 않을 때 모두 비운다. */
+    @Query("UPDATE todos SET serverId = NULL")
+    suspend fun clearServerIds()
+
     @Query("DELETE FROM todos WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: Collection<Long>)
 

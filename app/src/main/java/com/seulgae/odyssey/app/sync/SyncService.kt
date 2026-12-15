@@ -2,6 +2,7 @@ package com.seulgae.odyssey.app.sync
 
 import androidx.room.withTransaction
 import com.seulgae.odyssey.app.data.AppDatabase
+import com.seulgae.odyssey.app.reward.MONTHLY_LIMIT
 import com.seulgae.odyssey.app.reward.SpendKind
 import com.seulgae.odyssey.app.reward.data.RewardSettingEntity
 import com.seulgae.odyssey.app.reward.data.SpendEntity
@@ -12,25 +13,52 @@ import com.seulgae.odyssey.app.sync.net.SyncSpendJson
 import com.seulgae.odyssey.app.sync.net.SyncTodoJson
 import com.seulgae.odyssey.app.todo.Priority
 import com.seulgae.odyssey.app.todo.data.TodoEntity
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
-/** 내보내기 결과 숫자. [removedBecauseDeletedOnWeb]은 웹에서 이미 지워져 폰에서도 지운 행 수(할 일+사용 기록). */
-data class ExportResult(val created: Int, val updated: Int, val deleted: Int, val removedBecauseDeletedOnWeb: Int)
+/** 내보내기 결과 숫자. [removedBecauseDeletedOnWeb]은 웹에서 이미 지워져 폰에서도 지운 할 일 수, [removedSpends]는 사용 기록 수. */
+data class ExportResult(
+    val created: Int,
+    val updated: Int,
+    val deleted: Int,
+    val removedBecauseDeletedOnWeb: Int,
+    val removedSpends: Int = 0,
+)
 
 /**
  * 서버와 맞추는 실행부. 불러오기는 로컬을 서버 내용으로 통째로 바꾸고, 내보내기는 [SyncPlanner]가 만든 계획을 서버에 적용한다.
  * 서버 호출이 실패하면(400·401·네트워크) 로컬은 아무것도 바뀌지 않는다. 예외는 [com.seulgae.odyssey.app.sync.net.ApiError]로 전파된다.
  * 서버 반영으로 생기는 로컬 삭제는 삭제 기록을 남기지 않는다(남기면 다음 내보내기 때 서버에 되돌려 알리게 된다).
+ * [currentLoginId]는 지금 로그인한 아이디(불러오기·내보내기 뒤 동기화 상태가 속한 계정으로 기록한다).
  */
 class SyncService(
     private val db: AppDatabase,
     private val api: OdysseyApi,
     private val state: SyncStateStore,
     private val clock: Clock,
+    private val currentLoginId: suspend () -> String? = { null },
 ) {
+    /**
+     * 로그인에 성공한 뒤 부른다. 저장된 계정이 있는데 다른 계정이면 서버 번호는 이 계정 것이 아니므로
+     * 서버 번호·삭제 기록·마지막 동기화 시각을 한 번에 비우고(안 비우면 내보낼 때 폰 행이 "웹에서 지워짐"으로 지워진다), 새 아이디를 기록한다.
+     */
+    suspend fun onLoggedIn(loginId: String) {
+        val stored = state.loginId()
+        if (stored != null && stored != loginId) {
+            db.withTransaction {
+                db.todoDao().clearServerIds()
+                db.rewardDao().clearServerIds()
+                db.syncDao().clear()
+            }
+            state.clear()
+        }
+        state.setLoginId(loginId)
+    }
+
     /** 서버 내용을 받아 확인 창 숫자를 계산한다. 로컬은 바꾸지 않는다. */
     suspend fun prepareImport(): Pair<SyncSnapshotJson, ImportPreview> {
         val snapshot = api.snapshot()
@@ -62,6 +90,7 @@ class SyncService(
             rewardDao.insertSpends(spends)
         }
         state.setLastSyncAt(serverTime)
+        currentLoginId()?.let { state.setLoginId(it) }
     }
 
     /** 서버 내용을 받아 로컬과 비교한 내보내기 계획을 만든다. 로컬은 바꾸지 않는다. */
@@ -85,16 +114,18 @@ class SyncService(
      * 서버에 없다고 한 행 삭제(삭제 기록 없이), 이번 요청에 실은 삭제 기록 제거.
      * 계획을 만든 뒤 새로 생긴 삭제 기록은 요청에 없었으므로 남는다.
      */
-    suspend fun export(plan: ExportPlan): ExportResult {
+    suspend fun export(plan: ExportPlan): ExportResult = withContext(NonCancellable) {
+        // 서버에 반영된 뒤에는 화면을 떠나도 로컬 반영이 빠지지 않게 취소되지 않는 문맥에서 끝까지 한다.
         val result = api.apply(plan.request)
         // 서버 시각이 없거나 읽을 수 없어도 로컬 반영을 막지 않는다. 그때는 마지막 동기화 시각을 그대로 둔다.
         val serverTime = result.serverTime?.let { runCatching { parseInstant(it) }.getOrNull() }
         val newTodoKeys = plan.request.todos.filter { it.serverId == null && it.clientKey !in plan.pairings }.map { it.clientKey }.toSet()
-        val newSpendKeys = plan.request.spends.filter { it.serverId == null }.map { it.clientKey }.toSet()
+        val newSpendKeys = plan.request.spends.filter { it.serverId == null && it.clientKey !in plan.pairings }.map { it.clientKey }.toSet()
         val sentTodoDeletions = plan.request.deletedTodoIds
         val sentSpendDeletions = plan.request.deletedSpendIds
-        val missingTodoIds = result.missingTodos.mapNotNull(::localId)
-        val missingSpendIds = result.missingSpends.mapNotNull(::localId)
+        // 이번에 짝지어 보낸 행은 서버 번호가 없던 행이다. 확인 중 웹에서 지워졌어도 폰에서는 지우지 않고 번호 없이 둔다.
+        val missingTodoIds = result.missingTodos.filter { it !in plan.pairings }.mapNotNull(::localId)
+        val missingSpendIds = result.missingSpends.filter { it !in plan.pairings }.mapNotNull(::localId)
 
         val todoDao = db.todoDao()
         val rewardDao = db.rewardDao()
@@ -124,9 +155,10 @@ class SyncService(
             if (sentSpendDeletions.isNotEmpty()) db.syncDao().deleteByKindAndServerIds(SyncDeletionEntity.SPEND, sentSpendDeletions)
         }
         if (serverTime != null) state.setLastSyncAt(serverTime)
-        return ExportResult(
+        currentLoginId()?.let { state.setLoginId(it) }
+        ExportResult(
             created = plan.created, updated = plan.updated, deleted = plan.deleted,
-            removedBecauseDeletedOnWeb = result.missingTodos.size + result.missingSpends.size,
+            removedBecauseDeletedOnWeb = missingTodoIds.size, removedSpends = missingSpendIds.size,
         )
     }
 
@@ -151,8 +183,4 @@ class SyncService(
     )
 
     private fun parseInstant(text: String): Instant = OffsetDateTime.parse(text).toInstant()
-
-    private companion object {
-        const val MONTHLY_LIMIT = 250_000
-    }
 }

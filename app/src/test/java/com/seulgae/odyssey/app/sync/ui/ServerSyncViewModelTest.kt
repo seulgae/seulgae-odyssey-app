@@ -31,10 +31,10 @@ class ServerSyncViewModelTest {
 
     private fun plan(
         created: Int = 1, updated: Int = 2, deleted: Int = 3, merged: Int = 0,
-        webChanged: Int = 0, webOnly: Int = 0, firstSync: Boolean = false,
+        webChanged: Int = 0, webOnly: Int = 0, firstSync: Boolean = false, missingOnWeb: Int = 0,
     ) = ExportPlan(
         request = SyncApplyRequestJson(), created = created, updated = updated, deleted = deleted, merged = merged,
-        webChanged = webChanged, webOnly = webOnly, firstSync = firstSync, pairings = emptyMap(),
+        webChanged = webChanged, webOnly = webOnly, firstSync = firstSync, pairings = emptyMap(), missingOnWeb = missingOnWeb,
     )
 
     private class Fake : ServerSync {
@@ -227,5 +227,22 @@ class ServerSyncViewModelTest {
         vm.logout()
         assertNull(vm.pending.value)
         assertNull(vm.loginId.value)
+    }
+
+    @Test
+    fun 웹에서_지워진_할_일이_있으면_확인_창이_폰에서도_지워진다고_알린다() {
+        assertFalse(exportConfirmText(plan()).contains("폰에서도 지워져요"))
+        assertTrue(exportConfirmText(plan(missingOnWeb = 4)).lines().contains("웹에서 지워진 할 일 4개는 폰에서도 지워져요."))
+    }
+
+    @Test
+    fun 내보내기가_네트워크_오류면_불러오기_안내가_붙는다() = runTest {
+        vm.requestExport()
+        fake.exportError = ApiError.Network()
+        vm.confirm()
+        assertEquals(
+            "서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요. 다시 내보내기 전에 서버에서 불러오기를 해 주세요.",
+            vm.messages.first(),
+        )
     }
 }

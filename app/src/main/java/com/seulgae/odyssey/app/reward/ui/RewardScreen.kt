@@ -355,6 +355,9 @@ private fun SummaryCard(summary: RewardSummary, onEditSetting: () -> Unit) {
                 fontSize = 34.sp,
             )
             Text("적립 ${formatWon(summary.earned)} · 사용 ${formatWon(summary.spent)}", style = MaterialTheme.typography.bodyMedium)
+            if (summary.previousSpent > 0) {
+                Text("이전 사용액 ${formatWon(summary.previousSpent)}", style = MaterialTheme.typography.bodyMedium)
+            }
             Text("월 한도 ${formatWon(MONTHLY_LIMIT)}", color = OdysseyTokens.muted, style = MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(
                 progress = { summary.progress },

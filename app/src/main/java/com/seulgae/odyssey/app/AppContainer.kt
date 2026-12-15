@@ -1,5 +1,6 @@
 package com.seulgae.odyssey.app
 
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import androidx.room.Room
 import com.seulgae.odyssey.app.backup.BackupService
@@ -53,6 +54,6 @@ class AppContainer(
     }
 
     val syncService: SyncService by lazy {
-        SyncService(database, odysseyApi, syncStateStore, clock)
+        SyncService(database, odysseyApi, syncStateStore, clock) { sessionStore.loginId.first() }
     }
 }

@@ -1,5 +1,6 @@
 package com.seulgae.odyssey.app.sync
 
+import com.seulgae.odyssey.app.reward.MONTHLY_LIMIT
 import com.seulgae.odyssey.app.reward.data.RewardSettingEntity
 import com.seulgae.odyssey.app.reward.data.SpendEntity
 import com.seulgae.odyssey.app.sync.data.SyncDeletionEntity
@@ -14,7 +15,8 @@ import java.time.OffsetDateTime
 
 /**
  * 내보내기 계획. [request]는 서버에 보낼 본문, 나머지는 확인 창에 보일 숫자다.
- * [pairings]는 새로 짝지어진(제목·마감일이 같은) 할 일의 clientKey → 서버 번호.
+ * [pairings]는 새로 짝지어진 할 일(제목·마감일이 같음)과 사용 기록(날짜·금액·종류·메모가 같음)의 clientKey → 서버 번호.
+ * [merged]는 짝지은 할 일 수, [missingOnWeb]은 서버 번호가 있는데 서버에 없어(웹에서 지워져) 폰에서도 지워질 할 일 수.
  */
 data class ExportPlan(
     val request: SyncApplyRequestJson,
@@ -26,6 +28,7 @@ data class ExportPlan(
     val webOnly: Int,
     val firstSync: Boolean,
     val pairings: Map<String, Long>,
+    val missingOnWeb: Int = 0,
 )
 
 /** 불러오기 확인 창 숫자. */
@@ -38,7 +41,8 @@ object SyncPlanner {
     private const val MAX_HOLD_REASON = 500
     private const val MAX_COMPLETION_NOTE = 2000
     private const val MAX_SPEND_MEMO = 200
-    private const val MAX_AMOUNT = 250_000
+    private const val MAX_AMOUNT = MONTHLY_LIMIT
+    private const val MAX_COMPLETIONS = 100
 
     fun planExport(
         todos: List<TodoEntity>,
@@ -79,14 +83,29 @@ object SyncPlanner {
             upsert(key, serverId, t)
         }
 
+        val deletedSpendIds = deletions.filter { it.kind == SyncDeletionEntity.SPEND }.map { it.serverId }
+        // 사용 기록도 같은 방식으로 짝짓는다. 파일 복원 뒤나 이미 기록이 있는 계정에 처음 내보낼 때 중복을 막는다.
+        val takenSpends = (spends.mapNotNull { it.serverId } + deletedSpendIds).toMutableSet()
+        val spendCandidates = snapshot.spends.sortedBy { it.id }.filter { it.id !in takenSpends }.toMutableList()
         val spendUpserts = spends.map { s ->
+            val key = "s:${s.id}"
+            val serverId = s.serverId ?: run {
+                val match = spendCandidates.firstOrNull {
+                    it.spentOn == s.spentOn.toString() && it.amount == s.amount && it.kind == s.kind.name &&
+                        it.memo.orEmpty() == s.memo.orEmpty()
+                }
+                if (match != null) {
+                    spendCandidates.remove(match)
+                    pairings[key] = match.id
+                }
+                match?.id
+            }
             SyncSpendUpsertJson(
-                clientKey = "s:${s.id}", serverId = s.serverId, amount = s.amount,
+                clientKey = key, serverId = serverId, amount = s.amount,
                 spentOn = s.spentOn.toString(), kind = s.kind.name, memo = s.memo,
             )
         }
 
-        val deletedSpendIds = deletions.filter { it.kind == SyncDeletionEntity.SPEND }.map { it.serverId }
         val deletedTodosInSnapshot = deletedTodoIds.filter { it in serverTodos }
         // created·updated·deleted는 확인 창 문구("할 일 N개")에 맞춰 할 일만 센다.
         val deleted = deletedTodosInSnapshot.size
@@ -97,19 +116,25 @@ object SyncPlanner {
             val at = serverTodos.getValue(id).updatedAt?.let(::parseInstant)
             at != null && at.isAfter(lastSyncAt)
         }
+        val missingOnWeb = todos.count { it.serverId != null && it.serverId !in serverTodos }
         val webOnly = snapshot.todos.count { it.id !in touched && it.id !in taken }
 
         val request = SyncApplyRequestJson(
             todos = upserts,
             deletedTodoIds = deletedTodoIds,
-            rewardSettings = settings.map { SyncRewardSettingJson(it.month, it.completionsPerReward, it.rewardAmount) },
+            // v1에서 만든 설정이 서버 허용 범위를 넘어도 내보내기가 막히지 않게 범위 안으로 맞춘다.
+            rewardSettings = settings.map {
+                SyncRewardSettingJson(
+                    it.month, it.completionsPerReward.coerceIn(1, MAX_COMPLETIONS), it.rewardAmount.coerceIn(1, MAX_AMOUNT),
+                )
+            },
             spends = spendUpserts,
             deletedSpendIds = deletedSpendIds,
         )
         return ExportPlan(
             request = request, created = created, updated = updated, deleted = deleted,
-            merged = pairings.size, webChanged = webChanged, webOnly = webOnly,
-            firstSync = lastSyncAt == null, pairings = pairings,
+            merged = pairings.keys.count { it.startsWith("t:") }, webChanged = webChanged, webOnly = webOnly,
+            firstSync = lastSyncAt == null, pairings = pairings, missingOnWeb = missingOnWeb,
         )
     }
 

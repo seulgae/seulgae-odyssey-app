@@ -295,4 +295,76 @@ class SyncPlannerTest {
         assertEquals(2, pv.localOnlyTodos)
         assertEquals(2, pv.pendingDeletions)
     }
+
+    @Test
+    fun 마이크로초까지_같은_서버_시각은_웹에서_바뀐_것으로_세지_않는다() {
+        val last = Instant.parse("2026-12-14T01:00:00.123456Z")
+        val same = plan(
+            todos = listOf(todo(1, serverId = 7)),
+            snapshot = snap(listOf(sTodo(7, updatedAt = "2026-12-14T01:00:00.123456+00:00"))), last = last,
+        )
+        assertEquals(0, same.webChanged)
+        val later = plan(
+            todos = listOf(todo(1, serverId = 7)),
+            snapshot = snap(listOf(sTodo(7, updatedAt = "2026-12-14T01:00:00.123457Z"))), last = last,
+        )
+        assertEquals(1, later.webChanged)
+    }
+
+    @Test
+    fun 서버_스냅샷에_없는_서버번호_할_일_수를_센다() {
+        val p = plan(
+            todos = listOf(todo(1, serverId = 7), todo(2, serverId = 8), todo(3)),
+            snapshot = snap(listOf(sTodo(7))),
+        )
+        assertEquals(1, p.missingOnWeb)
+    }
+
+    private fun sSpend(id: Long, amount: Int = 1000, memo: String? = null, kind: String = "SPEND", on: String = "2026-12-20") =
+        SyncSpendJson(id, amount, on, kind, memo)
+
+    @Test
+    fun 사용_기록도_날짜_금액_종류_메모가_같으면_낮은_서버번호부터_하나씩_짝짓는다() {
+        val p = plan(
+            spends = listOf(spend(1, memo = "점심"), spend(2, memo = "점심"), spend(3, memo = "다름")),
+            snapshot = snap(spends = listOf(sSpend(30, memo = "점심"), sSpend(20, memo = "점심"), sSpend(40, memo = "점심"))),
+        )
+        assertEquals(mapOf("s:1" to 20L, "s:2" to 30L), p.pairings)
+        assertEquals(listOf<Long?>(20, 30, null), p.request.spends.map { it.serverId })
+        assertEquals(0, p.merged) // 합친 개수는 할 일만 센다
+    }
+
+    @Test
+    fun 종류나_금액이_다른_사용_기록은_짝짓지_않는다() {
+        val p = plan(
+            spends = listOf(spend(1, kind = SpendKind.PREVIOUS), spend(2, amount = 2000)),
+            snapshot = snap(spends = listOf(sSpend(30), sSpend(31, amount = 3000))),
+        )
+        assertTrue(p.pairings.isEmpty())
+    }
+
+    @Test
+    fun 이미_쓰이거나_지운_기록인_서버_사용_기록은_짝짓지_않는다() {
+        val p = plan(
+            spends = listOf(spend(1, serverId = 30), spend(2), spend(3)),
+            deletions = listOf(SyncDeletionEntity(1, SyncDeletionEntity.SPEND, 31)),
+            snapshot = snap(spends = listOf(sSpend(30), sSpend(31), sSpend(32))),
+        )
+        assertEquals(mapOf("s:2" to 32L), p.pairings)
+        assertNull(p.request.spends.last().serverId)
+    }
+
+    @Test
+    fun 보상_설정은_서버_허용_범위로_맞춰_보낸다() {
+        val p = plan(
+            settings = listOf(
+                RewardSettingEntity("2026-11", 250000, 500, 300_000),
+                RewardSettingEntity("2026-12", 250000, 3, 5000),
+            ),
+        )
+        assertEquals(100, p.request.rewardSettings[0].completionsPerReward)
+        assertEquals(250_000, p.request.rewardSettings[0].rewardAmount)
+        assertEquals(3, p.request.rewardSettings[1].completionsPerReward)
+        assertEquals(5000, p.request.rewardSettings[1].rewardAmount)
+    }
 }

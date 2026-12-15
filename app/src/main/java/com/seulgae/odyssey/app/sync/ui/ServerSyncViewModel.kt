@@ -45,7 +45,10 @@ class SyncGateway(
 ) : ServerSync {
     override val loginId: Flow<String?> = session.loginId
     override suspend fun lastSyncAt(): Instant? = state.lastSyncAt()
-    override suspend fun login(loginId: String, password: String) = api.login(loginId, password)
+    override suspend fun login(loginId: String, password: String) {
+        api.login(loginId, password)
+        service.onLoggedIn(loginId)
+    }
     override suspend fun logout() = api.logout()
     override suspend fun prepareImport() = service.prepareImport()
     override suspend fun import(snapshot: SyncSnapshotJson) = service.import(snapshot)
@@ -64,6 +67,7 @@ internal fun exportConfirmText(plan: ExportPlan): String = buildList {
     add("새로 올릴 할 일 ${plan.created}개, 고칠 할 일 ${plan.updated}개, 서버에서 지울 할 일 ${plan.deleted}개")
     if (plan.merged > 0) add("같은 할 일로 보고 합친 것 ${plan.merged}개")
     if (plan.webChanged > 0) add("웹에서 바뀐 할 일 ${plan.webChanged}개가 폰 내용으로 덮이거나 지워져요.")
+    if (plan.missingOnWeb > 0) add("웹에서 지워진 할 일 ${plan.missingOnWeb}개는 폰에서도 지워져요.")
     if (plan.webOnly > 0) add("웹에만 있는 할 일 ${plan.webOnly}개는 그대로 두고, 불러오기를 하면 폰에도 들어와요.")
     if (plan.firstSync) add("처음이라면 먼저 서버에서 불러오기를 권해요.")
 }.joinToString("\n")
@@ -176,7 +180,11 @@ class ServerSyncViewModel(private val sync: ServerSync) : ViewModel() {
             try {
                 val message = act {
                     when (target) {
-                        is PendingSync.Export -> exportResultText(sync.export(target.plan))
+                        is PendingSync.Export -> try {
+                            exportResultText(sync.export(target.plan))
+                        } catch (e: ApiError.Network) {
+                            throw ApiError.Rejected("${e.message} $RETRY_HINT")
+                        }
                         is PendingSync.Import -> {
                             sync.import(target.snapshot)
                             "불러왔어요"
@@ -195,6 +203,8 @@ class ServerSyncViewModel(private val sync: ServerSync) : ViewModel() {
     }
 
     companion object {
+        private const val RETRY_HINT = "다시 내보내기 전에 서버에서 불러오기를 해 주세요."
+
         fun factory(container: AppContainer) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = ServerSyncViewModel(

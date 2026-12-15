@@ -68,4 +68,8 @@ interface RewardDao {
 
     @Query("DELETE FROM reward_spends")
     suspend fun clearSpends()
+
+    /** 계정이 바뀌어 서버 번호가 더는 맞지 않을 때 모두 비운다. */
+    @Query("UPDATE reward_spends SET serverId = NULL")
+    suspend fun clearServerIds()
 }

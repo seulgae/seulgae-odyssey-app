@@ -3,6 +3,7 @@ package com.seulgae.odyssey.app.reward.data
 import com.seulgae.odyssey.app.reward.MONTHLY_LIMIT
 import com.seulgae.odyssey.app.reward.RewardSetting
 import com.seulgae.odyssey.app.reward.Spend
+import com.seulgae.odyssey.app.reward.SpendKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -44,14 +45,16 @@ class RewardRepository(
 
     /**
      * 사용 기록을 고친다. 날짜는 원래 기록이 속한 달 안이어야 하고,
-     * 금액은 늘어난 만큼만 [available] 안이어야 한다(줄이는 수정은 언제나 된다).
+     * 금액은 늘어난 만큼만 안이어야 한다(줄이는 수정은 언제나 된다). 일반 사용 기록은 [available],
+     * 이전 사용액은 서버와 같이 월 한도 잔여 [budgetRemaining]을 기준으로 한다.
      */
-    suspend fun updateSpend(id: Long, amount: Int, spentOn: LocalDate, memo: String?, available: Int) {
+    suspend fun updateSpend(id: Long, amount: Int, spentOn: LocalDate, memo: String?, available: Int, budgetRemaining: Int) {
         val old = dao.getSpend(id) ?: throw IllegalStateException("사용 기록을 찾을 수 없어요")
         require(amount >= 1) { "금액은 1원 이상이어야 해요" }
         checkDate(spentOn, YearMonth.from(old.spentOn))
         val cleanMemo = cleanMemo(memo)
-        require(amount.toLong() - old.amount <= available) { OVER_AVAILABLE }
+        val room = if (old.kind == SpendKind.PREVIOUS) budgetRemaining else available
+        require(amount.toLong() - old.amount <= room) { OVER_AVAILABLE }
         dao.updateSpend(old.copy(amount = amount, spentOn = spentOn, memo = cleanMemo))
     }
 

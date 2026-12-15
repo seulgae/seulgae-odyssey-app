@@ -53,6 +53,7 @@ class SyncServiceTest {
     private lateinit var db: AppDatabase
     private lateinit var state: SyncStateStore
     private lateinit var service: SyncService
+    private var currentLogin: String? = "me"
 
     @Before
     fun setUp() {
@@ -64,7 +65,7 @@ class SyncServiceTest {
         val session = SessionStore(PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "session.preferences_pb") })
         state = SyncStateStore(PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "sync.preferences_pb") })
         val api = OdysseyApi(server.url("/"), OdysseyApi.defaultClient(), session)
-        service = SyncService(db, api, state, clock)
+        service = SyncService(db, api, state, clock) { currentLogin }
     }
 
     @After
@@ -122,6 +123,7 @@ class SyncServiceTest {
         assertEquals("전달", spends[0].memo)
         assertTrue(db.syncDao().all().isEmpty())
         assertEquals(Instant.parse("2026-12-14T03:00:00Z"), state.lastSyncAt())
+        assertEquals("me", state.loginId())
     }
 
     @Test
@@ -177,7 +179,8 @@ class SyncServiceTest {
         assertEquals(listOf(keep), db.todoDao().all().map { it.id })
         assertNull(db.rewardDao().getSpend(s))
         assertTrue(db.syncDao().all().isEmpty())
-        assertEquals(2, result.removedBecauseDeletedOnWeb)
+        assertEquals(1, result.removedBecauseDeletedOnWeb)
+        assertEquals(1, result.removedSpends)
     }
 
     @Test
@@ -253,5 +256,51 @@ class SyncServiceTest {
             setOf(SyncDeletionEntity.TODO to 31L, SyncDeletionEntity.SPEND to 41L),
             db.syncDao().all().map { it.kind to it.serverId }.toSet(),
         )
+    }
+
+    @Test
+    fun 짝지은_할_일이_확인_중_웹에서_지워져도_폰에서는_지우지_않는다() = runBlocking {
+        val a = db.todoDao().insert(todo("서버 할 일", due = LocalDate.of(2026, 12, 20)))
+        server.enqueue(json(200, snapshotBody))
+        val plan = service.prepareExport()
+        assertEquals(mapOf("t:$a" to 11L), plan.pairings)
+        server.enqueue(csrf())
+        server.enqueue(json(200, """{"missingTodos":["t:$a"],"serverTime":"2026-12-14T11:00:00+09:00"}"""))
+
+        val result = service.export(plan)
+
+        assertNull(db.todoDao().get(a)!!.serverId)
+        assertEquals(0, result.removedBecauseDeletedOnWeb)
+    }
+
+    @Test
+    fun 다른_계정으로_로그인하면_서버_번호와_삭제_기록과_마지막_시각을_비운다() = runBlocking {
+        state.setLoginId("old")
+        state.setLastSyncAt(Instant.parse("2026-12-14T01:00:00Z"))
+        val t = db.todoDao().insert(todo("할 일", serverId = 5))
+        val s = db.rewardDao().insertSpend(SpendEntity(amount = 500, spentOn = LocalDate.of(2026, 12, 2), memo = null, createdAt = now, serverId = 9))
+        db.syncDao().insertAll(listOf(SyncDeletionEntity(kind = SyncDeletionEntity.TODO, serverId = 99)))
+
+        service.onLoggedIn("new")
+
+        assertNull(db.todoDao().get(t)!!.serverId)
+        assertNull(db.rewardDao().getSpend(s)!!.serverId)
+        assertTrue(db.syncDao().all().isEmpty())
+        assertNull(state.lastSyncAt())
+        assertEquals("new", state.loginId())
+    }
+
+    @Test
+    fun 같은_계정이거나_처음_기록하는_로그인은_아무것도_지우지_않는다() = runBlocking {
+        val t = db.todoDao().insert(todo("할 일", serverId = 5))
+        val at = Instant.parse("2026-12-14T01:00:00Z")
+        state.setLastSyncAt(at)
+
+        service.onLoggedIn("a") // 저장된 계정이 없다
+        assertEquals(5L, db.todoDao().get(t)!!.serverId)
+        assertEquals("a", state.loginId())
+        service.onLoggedIn("a")
+        assertEquals(5L, db.todoDao().get(t)!!.serverId)
+        assertEquals(at, state.lastSyncAt())
     }
 }

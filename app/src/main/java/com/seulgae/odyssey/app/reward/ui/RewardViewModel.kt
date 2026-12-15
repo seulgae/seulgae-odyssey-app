@@ -136,7 +136,7 @@ class RewardViewModel(
 
     fun updateSpend(id: Long, amount: Int, spentOn: LocalDate, memo: String?, onDone: () -> Unit): Job? {
         val summary = state.value.summary ?: return null
-        return guarded(onDone) { rewards.updateSpend(id, amount, spentOn, memo, summary.available) }
+        return guarded(onDone) { rewards.updateSpend(id, amount, spentOn, memo, summary.available, summary.budgetRemaining) }
     }
 
     fun deleteSpend(id: Long): Job? = guarded {

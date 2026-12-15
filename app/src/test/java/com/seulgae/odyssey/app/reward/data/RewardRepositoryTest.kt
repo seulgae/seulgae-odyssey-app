@@ -141,11 +141,11 @@ class RewardRepositoryTest {
     fun `수정은 늘어난 금액만 남은 금액 안이어야 하고 날짜는 원래 달 안이어야 한다`() = runBlocking {
         repo.addSpend(3_000, LocalDate.of(2026, 12, 5), null, 10_000)
         val id = repo.observeSpends(dec).first().single().id
-        repo.updateSpend(id, 5_000, LocalDate.of(2026, 12, 6), "메모", 2_000)
+        repo.updateSpend(id, 5_000, LocalDate.of(2026, 12, 6), "메모", 2_000, 2_000)
         assertEquals(Spend(id, 5_000, LocalDate.of(2026, 12, 6), "메모"), repo.observeSpends(dec).first().single())
-        assertRejects("남은 금액 안에서만 기록할 수 있어요") { repo.updateSpend(id, 7_001, LocalDate.of(2026, 12, 6), null, 2_000) }
-        assertRejects("사용한 날을 확인해 주세요") { repo.updateSpend(id, 5_000, LocalDate.of(2026, 11, 30), null, 0) }
-        assertRejects("사용한 날을 확인해 주세요") { repo.updateSpend(id, 5_000, LocalDate.of(2026, 12, 15), null, 0) }
+        assertRejects("남은 금액 안에서만 기록할 수 있어요") { repo.updateSpend(id, 7_001, LocalDate.of(2026, 12, 6), null, 2_000, 2_000) }
+        assertRejects("사용한 날을 확인해 주세요") { repo.updateSpend(id, 5_000, LocalDate.of(2026, 11, 30), null, 0, 0) }
+        assertRejects("사용한 날을 확인해 주세요") { repo.updateSpend(id, 5_000, LocalDate.of(2026, 12, 15), null, 0, 0) }
     }
 
     @Test
@@ -160,10 +160,10 @@ class RewardRepositoryTest {
             repo.addSpend(1, LocalDate.of(2026, 12, 6), null, after.available)
         }
         assertRejects("남은 금액 안에서만 기록할 수 있어요") {
-            repo.updateSpend(id, 25_001, LocalDate.of(2026, 12, 5), null, after.available)
+            repo.updateSpend(id, 25_001, LocalDate.of(2026, 12, 5), null, after.available, after.budgetRemaining)
         }
 
-        repo.updateSpend(id, 20_000, LocalDate.of(2026, 12, 5), null, after.available)
+        repo.updateSpend(id, 20_000, LocalDate.of(2026, 12, 5), null, after.available, after.budgetRemaining)
         assertEquals(20_000, repo.observeSpends(dec).first().single().amount)
         repo.deleteSpend(id)
         assertEquals(0, repo.observeSpends(dec).first().size)
@@ -184,5 +184,24 @@ class RewardRepositoryTest {
 
         assertEquals(listOf("SPEND" to 21L), db.syncDao().all().map { it.kind to it.serverId })
         assertEquals(0, db.rewardDao().allSpends().size)
+    }
+
+    @Test
+    fun 이전_사용액_수정은_남은_금액이_아니라_한도_잔여_안이면_된다() = runBlocking {
+        val now = clock.instant()
+        db.rewardDao().insertSpends(
+            listOf(SpendEntity(1, 10_000, LocalDate.of(2026, 12, 1), null, now, kind = com.seulgae.odyssey.app.reward.SpendKind.PREVIOUS)),
+        )
+        // 적립이 없어 남은 금액은 0이지만 한도 잔여는 240,000원이다.
+        repo.updateSpend(1, 30_000, LocalDate.of(2026, 12, 1), null, available = 0, budgetRemaining = 240_000)
+        assertEquals(30_000, db.rewardDao().getSpend(1)!!.amount)
+        assertRejects("남은 금액 안에서만 기록할 수 있어요") {
+            repo.updateSpend(1, 280_000, LocalDate.of(2026, 12, 1), null, available = 0, budgetRemaining = 220_000)
+        }
+        // 일반 사용 기록은 그대로 남은 금액 기준이다.
+        db.rewardDao().insertSpends(listOf(SpendEntity(2, 1_000, LocalDate.of(2026, 12, 2), null, now)))
+        assertRejects("남은 금액 안에서만 기록할 수 있어요") {
+            repo.updateSpend(2, 5_000, LocalDate.of(2026, 12, 2), null, available = 0, budgetRemaining = 240_000)
+        }
     }
 }
