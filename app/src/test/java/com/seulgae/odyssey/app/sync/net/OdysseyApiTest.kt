@@ -190,6 +190,34 @@ class OdysseyApiTest {
     }
 
     @Test
+    fun `로그인 401은 detail을 담은 Rejected이고 세션은 저장되지 않는다`() {
+        server.enqueue(csrfResponse())
+        server.enqueue(problem(401, "아이디 또는 비밀번호가 올바르지 않습니다."))
+        try {
+            runBlocking { api.login("seulgae", "bad") }
+            fail()
+        } catch (e: ApiError.Rejected) {
+            assertEquals("아이디 또는 비밀번호가 올바르지 않습니다.", e.message)
+        }
+        runBlocking {
+            assertNull(session.loginId.first())
+            assertNull(session.cookie("SESSION"))
+        }
+    }
+
+    @Test
+    fun `로그인 401에 detail이 없으면 기본 문구`() {
+        server.enqueue(csrfResponse())
+        server.enqueue(MockResponse.Builder().code(401).build())
+        try {
+            runBlocking { api.login("seulgae", "bad") }
+            fail()
+        } catch (e: ApiError.Rejected) {
+            assertEquals("아이디 또는 비밀번호를 확인해 주세요.", e.message)
+        }
+    }
+
+    @Test
     fun `400 ProblemDetail은 detail을 담은 Rejected`() {
         server.enqueue(problem(400, "월 한도를 넘었어요."))
         try {

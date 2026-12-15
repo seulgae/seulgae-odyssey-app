@@ -31,7 +31,7 @@ class OdysseyApi(
     suspend fun login(loginId: String, password: String) {
         fetchCsrf()
         val body = REQUEST_JSON.encodeToString(LoginJson(loginId, password))
-        send(post("api/v1/auth/login", body), clearOnUnauthorized = true)
+        send(post("api/v1/auth/login", body), clearOnUnauthorized = false, loginRequest = true)
         session.setLoginId(loginId)
     }
 
@@ -82,20 +82,28 @@ class OdysseyApi(
     }
 
     /** 요청을 보내 본문을 돌려준다. 쿠키·XSRF 헤더를 붙이고 응답의 쿠키를 저장한다. */
-    private suspend fun send(builder: Request.Builder, clearOnUnauthorized: Boolean): String {
+    private suspend fun send(builder: Request.Builder, clearOnUnauthorized: Boolean, loginRequest: Boolean = false): String {
         val cookies = COOKIE_NAMES.mapNotNull { name -> session.cookie(name)?.let { "$name=$it" } }
         if (cookies.isNotEmpty()) builder.header("Cookie", cookies.joinToString("; "))
         session.cookie(XSRF_COOKIE)?.let { builder.header("X-XSRF-TOKEN", it) }
         builder.header("Accept", "application/json")
         val request = builder.build()
 
-        val (code, text) = try {
-            execute(request).use { response -> Triple(response.code, response.body.string(), response.headers to response.request.url) }
+        val reply = try {
+            execute(request).use { response ->
+                Reply(response.code, response.body.string(), response.request.url, response.headers)
+            }
         } catch (e: IOException) {
             throw ApiError.Network(e)
-        }.let { (c, t, h) -> storeCookies(h.second, h.first); c to t }
+        }
+        storeCookies(reply.url, reply.headers)
+        val code = reply.code
+        val text = reply.body
         return when {
             code in 200..299 -> text
+            // 로그인 요청의 401은 세션 만료가 아니라 아이디·비밀번호 오류다.
+            code == 401 && loginRequest ->
+                throw ApiError.rejected(detailOf(text) ?: "아이디 또는 비밀번호를 확인해 주세요.")
             code == 401 -> {
                 if (clearOnUnauthorized) session.clear()
                 throw ApiError.Unauthorized()
@@ -133,10 +141,12 @@ class OdysseyApi(
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (cont.isActive) cont.resume(response) else response.close()
+                if (cont.isActive) cont.resume(response) { response.close() } else response.close()
             }
         })
     }
+
+    private class Reply(val code: Int, val body: String, val url: HttpUrl, val headers: Headers)
 
     companion object {
         const val SESSION_COOKIE = "SESSION"

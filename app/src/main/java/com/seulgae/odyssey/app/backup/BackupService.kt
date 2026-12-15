@@ -53,7 +53,7 @@ class BackupService(
 
     /**
      * 파일을 모두 검사한 뒤에만 DB를 건드린다. 한 트랜잭션으로 비우고 넣으므로(서버 삭제 기록도 함께 비운다) 중간에 실패하면 기존 데이터가 그대로다.
-     * 마지막 동기화 시각 초기화와 알림 설정 저장·예약은 DB 교체가 끝난 뒤에 하며(실패하면 [ReplaceResult.NOTIFICATION_FAILED]).
+     * 마지막 동기화 시각 초기화와 알림 설정 저장·예약은 DB 교체가 끝난 뒤에 한다(실패하면 [ReplaceResult.NOTIFICATION_FAILED]).
      */
     suspend fun replaceAll(text: String): ReplaceResult {
         val file = withContext(Dispatchers.Default) { BackupCodec.decode(text) }
