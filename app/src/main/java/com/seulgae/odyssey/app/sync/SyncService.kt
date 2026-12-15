@@ -87,7 +87,10 @@ class SyncService(
      */
     suspend fun export(plan: ExportPlan): ExportResult {
         val result = api.apply(plan.request)
-        val serverTime = result.serverTime?.let(::parseInstant) ?: clock.instant()
+        // 서버 시각이 없거나 읽을 수 없어도 로컬 반영을 막지 않는다. 그때는 마지막 동기화 시각을 그대로 둔다.
+        val serverTime = result.serverTime?.let { runCatching { parseInstant(it) }.getOrNull() }
+        val newTodoKeys = plan.request.todos.filter { it.serverId == null && it.clientKey !in plan.pairings }.map { it.clientKey }.toSet()
+        val newSpendKeys = plan.request.spends.filter { it.serverId == null }.map { it.clientKey }.toSet()
         val sentTodoDeletions = plan.request.deletedTodoIds
         val sentSpendDeletions = plan.request.deletedSpendIds
         val missingTodoIds = result.missingTodos.mapNotNull(::localId)
@@ -98,12 +101,21 @@ class SyncService(
         db.withTransaction {
             for ((key, serverId) in result.todoIds) {
                 val id = localId(key) ?: continue
-                val row = todoDao.get(id) ?: continue // 그 사이 폰에서 지웠으면 건너뛴다.
+                val row = todoDao.get(id)
+                if (row == null) {
+                    // 확인 창이 떠 있는 동안 폰에서 지운 새 행. 서버에 생긴 사본은 다음 내보내기 때 지우도록 기록한다.
+                    if (key in newTodoKeys) db.syncDao().insertAll(listOf(SyncDeletionEntity(kind = SyncDeletionEntity.TODO, serverId = serverId)))
+                    continue
+                }
                 if (row.serverId != serverId) todoDao.update(row.copy(serverId = serverId))
             }
             for ((key, serverId) in result.spendIds) {
                 val id = localId(key) ?: continue
-                val row = rewardDao.getSpend(id) ?: continue
+                val row = rewardDao.getSpend(id)
+                if (row == null) {
+                    if (key in newSpendKeys) db.syncDao().insertAll(listOf(SyncDeletionEntity(kind = SyncDeletionEntity.SPEND, serverId = serverId)))
+                    continue
+                }
                 if (row.serverId != serverId) rewardDao.updateSpend(row.copy(serverId = serverId))
             }
             if (missingTodoIds.isNotEmpty()) todoDao.deleteByIds(missingTodoIds)
@@ -111,7 +123,7 @@ class SyncService(
             if (sentTodoDeletions.isNotEmpty()) db.syncDao().deleteByKindAndServerIds(SyncDeletionEntity.TODO, sentTodoDeletions)
             if (sentSpendDeletions.isNotEmpty()) db.syncDao().deleteByKindAndServerIds(SyncDeletionEntity.SPEND, sentSpendDeletions)
         }
-        state.setLastSyncAt(serverTime)
+        if (serverTime != null) state.setLastSyncAt(serverTime)
         return ExportResult(
             created = plan.created, updated = plan.updated, deleted = plan.deleted,
             removedBecauseDeletedOnWeb = result.missingTodos.size + result.missingSpends.size,

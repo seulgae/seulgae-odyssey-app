@@ -85,7 +85,7 @@ class SyncServiceTest {
         .addHeader("Content-Type", "application/json").body(body).build()
 
     private val snapshotBody = """
-        {"serverTime":"2026-12-14T10:00:00+09:00","monthlyLimit":250000,
+        {"serverTime":"2026-12-14T12:00:00+09:00","monthlyLimit":250000,
          "todos":[{"id":11,"title":"서버 할 일","memo":"m","dueDate":"2026-12-20","priority":"HIGH","completed":true,
                    "completedAt":"2026-12-13T05:00:00Z","createdAt":"2026-12-01T00:00:00Z","updatedAt":"2026-12-13T05:00:00Z"}],
          "rewardSettings":[{"month":"2026-12","completionsPerReward":3,"rewardAmount":5000}],
@@ -121,7 +121,7 @@ class SyncServiceTest {
         assertEquals(SpendKind.PREVIOUS, spends[0].kind)
         assertEquals("전달", spends[0].memo)
         assertTrue(db.syncDao().all().isEmpty())
-        assertEquals(Instant.parse("2026-12-14T01:00:00Z"), state.lastSyncAt())
+        assertEquals(Instant.parse("2026-12-14T03:00:00Z"), state.lastSyncAt())
     }
 
     @Test
@@ -215,5 +215,43 @@ class SyncServiceTest {
         }
         assertNull(db.todoDao().get(a)!!.serverId)
         assertNull(state.lastSyncAt())
+    }
+
+    @Test
+    fun `서버 시각이 깨졌거나 없어도 서버 번호와 삭제 기록은 반영되고 마지막 동기화 시각은 그대로다`() = runBlocking {
+        val old = Instant.parse("2026-12-01T00:00:00Z")
+        state.setLastSyncAt(old)
+        for (body in listOf("""{"todoIds":{"t:%d":31},"serverTime":"엉망"}""", """{"todoIds":{"t:%d":31}}""")) {
+            val a = db.todoDao().insert(todo("새 할 일"))
+            db.syncDao().insertAll(listOf(SyncDeletionEntity(kind = SyncDeletionEntity.TODO, serverId = 99)))
+            server.enqueue(json(200, snapshotBody))
+            val plan = service.prepareExport()
+            if (body.contains("엉망")) server.enqueue(csrf()) // 쿠키는 한 번만 받는다.
+            server.enqueue(json(200, body.format(a)))
+            service.export(plan)
+            assertEquals(31L, db.todoDao().get(a)!!.serverId)
+            assertTrue(db.syncDao().all().isEmpty())
+            assertEquals(old, state.lastSyncAt())
+            db.todoDao().deleteByIds(listOf(a))
+        }
+    }
+
+    @Test
+    fun `확인 중 폰에서 지운 새 행은 서버 사본을 지우도록 삭제 기록을 남긴다`() = runBlocking {
+        val a = db.todoDao().insert(todo("새 할 일"))
+        val s = db.rewardDao().insertSpend(SpendEntity(amount = 500, spentOn = LocalDate.of(2026, 12, 2), memo = null, createdAt = now))
+        server.enqueue(json(200, snapshotBody))
+        val plan = service.prepareExport()
+        db.todoDao().deleteRecording(listOf(a)) // serverId가 없어 기록이 남지 않는다.
+        db.rewardDao().deleteSpendRecording(s)
+        server.enqueue(csrf())
+        server.enqueue(json(200, """{"todoIds":{"t:$a":31},"spendIds":{"s:$s":41},"serverTime":"2026-12-14T11:00:00+09:00"}"""))
+
+        service.export(plan)
+
+        assertEquals(
+            setOf(SyncDeletionEntity.TODO to 31L, SyncDeletionEntity.SPEND to 41L),
+            db.syncDao().all().map { it.kind to it.serverId }.toSet(),
+        )
     }
 }
