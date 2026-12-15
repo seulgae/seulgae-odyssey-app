@@ -8,6 +8,7 @@ import com.seulgae.odyssey.app.data.MIGRATION_1_2
 import com.seulgae.odyssey.app.notify.SummaryScheduler
 import com.seulgae.odyssey.app.reward.data.RewardRepository
 import com.seulgae.odyssey.app.settings.SettingsStore
+import com.seulgae.odyssey.app.sync.SyncService
 import com.seulgae.odyssey.app.sync.SyncStateStore
 import com.seulgae.odyssey.app.sync.net.OdysseyApi
 import com.seulgae.odyssey.app.sync.net.SessionStore
@@ -49,5 +50,9 @@ class AppContainer(
 
     val backupService: BackupService by lazy {
         BackupService(database, settingsStore, syncStateStore, clock) { SummaryScheduler.schedule(context, it, clock) }
+    }
+
+    val syncService: SyncService by lazy {
+        SyncService(database, odysseyApi, syncStateStore, clock)
     }
 }
