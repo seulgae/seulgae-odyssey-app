@@ -12,8 +12,17 @@ data class RewardSetting(
     val rewardAmount: Int,
 )
 
+/** 사용 기록의 종류. [PREVIOUS]는 화면에서 "이전 사용액"으로 보인다. */
+enum class SpendKind { SPEND, PREVIOUS }
+
 /** 사용 기록 한 건. */
-data class Spend(val id: Long, val amount: Int, val spentOn: LocalDate, val memo: String?)
+data class Spend(
+    val id: Long,
+    val amount: Int,
+    val spentOn: LocalDate,
+    val memo: String?,
+    val kind: SpendKind = SpendKind.SPEND,
+)
 
 /** 한 달 치 적립 요약. 화면이 그리는 값이다. */
 data class RewardSummary(

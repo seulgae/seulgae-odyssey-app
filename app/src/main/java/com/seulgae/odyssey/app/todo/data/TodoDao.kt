@@ -3,6 +3,8 @@ package com.seulgae.odyssey.app.todo.data
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
+import com.seulgae.odyssey.app.sync.data.SyncDeletionEntity
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -32,4 +34,23 @@ interface TodoDao {
 
     @Query("DELETE FROM todos WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: Collection<Long>)
+
+    /** 서버와 짝이 있는 할 일. */
+    @Query("SELECT * FROM todos WHERE serverId IS NOT NULL ORDER BY id")
+    suspend fun todosWithServer(): List<TodoEntity>
+
+    /** [ids] 중 서버 번호가 있는 행의 서버 번호. */
+    @Query("SELECT serverId FROM todos WHERE id IN (:ids) AND serverId IS NOT NULL")
+    suspend fun serverIdsOf(ids: Collection<Long>): List<Long>
+
+    @Insert
+    suspend fun insertDeletions(entities: List<SyncDeletionEntity>)
+
+    /** 지우면서, 서버 번호가 있던 행은 같은 트랜잭션에서 삭제 기록을 남긴다. */
+    @Transaction
+    suspend fun deleteRecording(ids: Collection<Long>) {
+        val serverIds = serverIdsOf(ids)
+        deleteByIds(ids)
+        if (serverIds.isNotEmpty()) insertDeletions(serverIds.map { SyncDeletionEntity(kind = SyncDeletionEntity.TODO, serverId = it) })
+    }
 }

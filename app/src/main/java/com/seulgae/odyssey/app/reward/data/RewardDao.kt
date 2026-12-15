@@ -4,7 +4,9 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
+import com.seulgae.odyssey.app.sync.data.SyncDeletionEntity
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -31,6 +33,21 @@ interface RewardDao {
 
     @Query("DELETE FROM reward_spends WHERE id = :id")
     suspend fun deleteSpend(id: Long)
+
+    /** 서버와 짝이 있는 사용 기록. */
+    @Query("SELECT * FROM reward_spends WHERE serverId IS NOT NULL ORDER BY id")
+    suspend fun spendsWithServer(): List<SpendEntity>
+
+    @Insert
+    suspend fun insertDeletion(entity: SyncDeletionEntity)
+
+    /** 지우면서, 서버 번호가 있던 행은 같은 트랜잭션에서 삭제 기록을 남긴다. */
+    @Transaction
+    suspend fun deleteSpendRecording(id: Long) {
+        val serverId = getSpend(id)?.serverId
+        deleteSpend(id)
+        if (serverId != null) insertDeletion(SyncDeletionEntity(kind = SyncDeletionEntity.SPEND, serverId = serverId))
+    }
 
     @Query("SELECT * FROM reward_settings ORDER BY month")
     suspend fun allSettings(): List<RewardSettingEntity>

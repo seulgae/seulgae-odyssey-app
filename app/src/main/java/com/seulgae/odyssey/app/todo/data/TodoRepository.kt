@@ -97,12 +97,13 @@ class TodoRepository(
         }
     }
 
-    suspend fun delete(id: Long) = dao.deleteByIds(listOf(id))
+    /** 서버와 짝이 있던 할 일이면 삭제 기록도 남긴다. */
+    suspend fun delete(id: Long) = dao.deleteRecording(listOf(id))
 
     /** API 26~29의 SQL 변수 한도(999)를 넘지 않도록 [DELETE_CHUNK]개씩 나눠 한 트랜잭션으로 지운다. */
     suspend fun deleteAll(ids: Collection<Long>) {
         if (ids.isEmpty()) return
-        transaction { ids.chunked(DELETE_CHUNK).forEach { dao.deleteByIds(it) } }
+        transaction { ids.chunked(DELETE_CHUNK).forEach { dao.deleteRecording(it) } }
     }
 
     suspend fun <T> transaction(block: suspend () -> T): T = db.withTransaction(block)

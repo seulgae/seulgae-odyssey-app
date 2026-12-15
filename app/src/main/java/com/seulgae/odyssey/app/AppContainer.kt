@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.seulgae.odyssey.app.backup.BackupService
 import com.seulgae.odyssey.app.data.AppDatabase
+import com.seulgae.odyssey.app.data.MIGRATION_1_2
 import com.seulgae.odyssey.app.notify.SummaryScheduler
 import com.seulgae.odyssey.app.reward.data.RewardRepository
 import com.seulgae.odyssey.app.settings.SettingsStore
@@ -19,7 +20,9 @@ class AppContainer(
     val clock: Clock = Clock.systemDefaultZone(),
 ) {
     val database: AppDatabase by lazy {
-        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME).build()
+        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
+            .addMigrations(MIGRATION_1_2)
+            .build()
     }
 
     val todoRepository: TodoRepository by lazy {

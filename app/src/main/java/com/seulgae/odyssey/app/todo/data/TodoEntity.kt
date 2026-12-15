@@ -1,6 +1,7 @@
 package com.seulgae.odyssey.app.todo.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.seulgae.odyssey.app.todo.Priority
 import com.seulgae.odyssey.app.todo.Todo
@@ -8,7 +9,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 /** `todos` 테이블의 한 행. */
-@Entity(tableName = "todos")
+@Entity(tableName = "todos", indices = [Index(value = ["serverId"], unique = true)])
 data class TodoEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -25,6 +26,8 @@ data class TodoEntity(
     val aiFeedbackAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    /** 운영 서버에서의 번호. 아직 서버와 짝이 없으면 null. */
+    val serverId: Long? = null,
 ) {
     fun toTodo() = Todo(
         id, title, memo, dueDate, priority, completed, completedAt, held, holdReason, heldAt,

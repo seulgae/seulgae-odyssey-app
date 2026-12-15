@@ -1,6 +1,7 @@
 package com.seulgae.odyssey.app.data
 
 import androidx.room.TypeConverter
+import com.seulgae.odyssey.app.reward.SpendKind
 import com.seulgae.odyssey.app.todo.Priority
 import java.time.Instant
 import java.time.LocalDate
@@ -24,4 +25,10 @@ class Converters {
 
     @TypeConverter
     fun stringToPriority(value: String): Priority = Priority.valueOf(value)
+
+    @TypeConverter
+    fun spendKindToString(value: SpendKind): String = value.name
+
+    @TypeConverter
+    fun stringToSpendKind(value: String): SpendKind = SpendKind.valueOf(value)
 }

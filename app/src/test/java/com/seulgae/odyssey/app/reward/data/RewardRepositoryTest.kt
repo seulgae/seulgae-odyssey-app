@@ -163,4 +163,21 @@ class RewardRepositoryTest {
         repo.deleteSpend(id)
         assertEquals(0, repo.observeSpends(dec).first().size)
     }
+
+    @Test
+    fun deletingSyncedSpendRecordsDeletion() = runBlocking {
+        val now = clock.instant()
+        db.rewardDao().insertSpends(
+            listOf(
+                SpendEntity(1, 1000, LocalDate.of(2026, 12, 2), null, now, serverId = 21),
+                SpendEntity(2, 2000, LocalDate.of(2026, 12, 3), null, now),
+            ),
+        )
+
+        repo.deleteSpend(1)
+        repo.deleteSpend(2)
+
+        assertEquals(listOf("SPEND" to 21L), db.syncDao().all().map { it.kind to it.serverId })
+        assertEquals(0, db.rewardDao().allSpends().size)
+    }
 }

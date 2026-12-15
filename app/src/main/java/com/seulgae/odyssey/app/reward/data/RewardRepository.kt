@@ -55,7 +55,8 @@ class RewardRepository(
         dao.updateSpend(old.copy(amount = amount, spentOn = spentOn, memo = cleanMemo))
     }
 
-    suspend fun deleteSpend(id: Long) = dao.deleteSpend(id)
+    /** 서버와 짝이 있던 기록이면 삭제 기록도 남긴다. */
+    suspend fun deleteSpend(id: Long) = dao.deleteSpendRecording(id)
 
     private fun checkDate(spentOn: LocalDate, month: YearMonth) {
         require(YearMonth.from(spentOn) == month && !spentOn.isAfter(LocalDate.now(clock))) {

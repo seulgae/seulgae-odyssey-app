@@ -222,4 +222,30 @@ class TodoRepositoryTest {
         }
         assertTrue(repo.all().isEmpty())
     }
+
+    @Test
+    fun deletingSyncedTodoRecordsDeletion() = runBlocking {
+        val synced = repo.create(draft("서버 것"))
+        val local = repo.create(draft("로컬 것"))
+        db.todoDao().update(db.todoDao().get(synced)!!.copy(serverId = 7))
+
+        repo.delete(synced)
+        repo.delete(local)
+
+        assertEquals(listOf("TODO" to 7L), db.syncDao().all().map { it.kind to it.serverId })
+    }
+
+    @Test
+    fun deleteAllRecordsDeletionOnlyForSyncedTodos() = runBlocking {
+        val a = repo.create(draft("a"))
+        val b = repo.create(draft("b"))
+        val c = repo.create(draft("c"))
+        db.todoDao().update(db.todoDao().get(a)!!.copy(serverId = 11))
+        db.todoDao().update(db.todoDao().get(c)!!.copy(serverId = 12))
+
+        repo.deleteAll(listOf(a, b, c))
+
+        assertEquals(listOf(11L, 12L), db.syncDao().all().map { it.serverId }.sorted())
+        assertTrue(db.syncDao().all().all { it.kind == "TODO" })
+    }
 }

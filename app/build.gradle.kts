@@ -83,6 +83,14 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    // MigrationTestHelper(Robolectric)는 디버그 병합 assets에서 내보낸 스키마 JSON을 읽는다.
+    // 릴리스 APK에는 들어가지 않는다.
+    sourceSets {
+        getByName("debug") {
+            assets.directories.add("$projectDir/schemas")
+        }
+    }
 }
 
 room {
@@ -113,4 +121,5 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.work.testing)
+    testImplementation(libs.androidx.room.testing)
 }
