@@ -143,8 +143,8 @@ class RewardViewModel(
         rewards.deleteSpend(id)
     }
 
-    fun saveSetting(monthlyLimit: Int, completionsPerReward: Int, rewardAmount: Int, onDone: () -> Unit): Job? =
-        guarded(onDone) { rewards.saveSetting(monthlyLimit, completionsPerReward, rewardAmount) }
+    fun saveSetting(completionsPerReward: Int, rewardAmount: Int, onDone: () -> Unit): Job? =
+        guarded(onDone) { rewards.saveSetting(completionsPerReward, rewardAmount) }
 
     /** busy 표시를 동기적으로 먼저 올려 연타로 두 번 실행되는 것을 막는다. */
     private fun guarded(onDone: () -> Unit = {}, block: suspend () -> Unit): Job? {

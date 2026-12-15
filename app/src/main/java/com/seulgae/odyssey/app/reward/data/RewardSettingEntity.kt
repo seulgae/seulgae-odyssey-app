@@ -13,5 +13,5 @@ data class RewardSettingEntity(
     val completionsPerReward: Int,
     val rewardAmount: Int,
 ) {
-    fun toSetting() = RewardSetting(YearMonth.parse(month), monthlyLimit, completionsPerReward, rewardAmount)
+    fun toSetting() = RewardSetting(YearMonth.parse(month), completionsPerReward, rewardAmount)
 }

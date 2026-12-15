@@ -70,16 +70,16 @@ class RewardViewModelTest {
     fun 설정이_없으면_요약이_없고_저장_연타는_한_번만_처리된다() = runBlocking {
         assertNull(vm.state.first { it.loaded }.summary)
 
-        assertNotNull(vm.saveSetting(100_000, 3, 5_000) {})
-        assertNull(vm.saveSetting(1, 1, 1) {})
+        assertNotNull(vm.saveSetting(3, 5_000) {})
+        assertNull(vm.saveSetting(1, 1) {})
         awaitSummary { true }
         withTimeout(10_000) { while (vm.state.value.busy) delay(10) }
-        assertEquals(100_000, vm.state.value.setting?.monthlyLimit)
+        assertEquals(5_000, vm.state.value.setting?.rewardAmount)
     }
 
     @Test
     fun 사용_기록_연타는_한_번만_저장되고_남은_금액을_넘으면_오류를_올린다() = runBlocking {
-        rewards.saveSetting(100_000, 3, 5_000)
+        rewards.saveSetting(3, 5_000)
         repeat(3) { todos.create(TodoDraft("할 일 $it", null, null, Priority.MEDIUM), completed = true) }
         awaitSummary { it.available == 5_000 }
 
@@ -97,7 +97,7 @@ class RewardViewModelTest {
 
     @Test
     fun 월_이동은_처음_설정한_달부터_이번_달까지만_되고_이번_달로_돌아오면_따라간다() = runBlocking {
-        db.rewardDao().upsertSetting(RewardSettingEntity("2026-10", 100_000, 3, 5_000))
+        db.rewardDao().upsertSetting(RewardSettingEntity("2026-10", 250_000, 3, 5_000))
         db.rewardDao().upsertSetting(RewardSettingEntity("2026-12", 100_000, 2, 5_000))
         awaitSummary { true }
         assertEquals(true, vm.state.value.canGoPrevious)
@@ -123,7 +123,7 @@ class RewardViewModelTest {
 
     @Test
     fun 완료를_해제해_적립이_사용보다_적어지면_남은_금액_0이고_새_기록은_막힌다() = runBlocking {
-        rewards.saveSetting(100_000, 3, 5_000)
+        rewards.saveSetting(3, 5_000)
         val ids = List(6) { todos.create(TodoDraft("할 일 $it", null, null, Priority.MEDIUM), completed = true) }
         awaitSummary { it.available == 10_000 }
         val day = LocalDate.of(2026, 12, 14)
@@ -147,7 +147,7 @@ class RewardViewModelTest {
 
     @Test
     fun 저장소가_예상_못_한_예외를_던지면_공통_문구를_올리고_busy를_푼다() = runBlocking {
-        rewards.saveSetting(100_000, 3, 5_000)
+        rewards.saveSetting(3, 5_000)
         repeat(3) { todos.create(TodoDraft("할 일 $it", null, null, Priority.MEDIUM), completed = true) }
         awaitSummary { it.available == 5_000 }
         db.openHelper.writableDatabase.execSQL(
@@ -168,7 +168,7 @@ class RewardViewModelTest {
             override fun withZone(zone: java.time.ZoneId): Clock = this
             override fun instant(): Instant = now
         }
-        rewards.saveSetting(100_000, 3, 5_000)
+        rewards.saveSetting(3, 5_000)
         val rolling = RewardViewModel(rewards, todos, moving)
         val before = withTimeout(10_000) { rolling.state.first { it.summary != null } }
         assertEquals(dec, before.month)

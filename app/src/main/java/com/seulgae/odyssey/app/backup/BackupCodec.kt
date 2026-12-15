@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import com.seulgae.odyssey.app.reward.MONTHLY_LIMIT
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.YearMonth
@@ -83,9 +84,8 @@ object BackupCodec {
         require(file.rewardSettings.map { it.month }.toSet().size == file.rewardSettings.size)
         file.rewardSettings.forEach { s ->
             require(YearMonth.parse(s.month).toString() == s.month)
-            require(s.monthlyLimit >= 1)
             require(s.completionsPerReward in 1..100)
-            require(s.rewardAmount in 1..s.monthlyLimit)
+            require(s.rewardAmount in 1..MONTHLY_LIMIT)
         }
 
         require(file.spends.map { it.id }.toSet().size == file.spends.size)

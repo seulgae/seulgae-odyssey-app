@@ -14,7 +14,7 @@ class RewardCalculatorTest {
     private val zone = ZoneId.of("Asia/Seoul")
     private val dec = YearMonth.of(2026, 12)
     private val nov = YearMonth.of(2026, 11)
-    private val setting = RewardSetting(dec, 100_000, 3, 5_000)
+    private val setting = RewardSetting(dec, 3, 5_000)
 
     private fun inDec(count: Int): List<Instant> =
         List(count) { Instant.parse("2026-12-10T03:00:00Z") }
@@ -41,7 +41,42 @@ class RewardCalculatorTest {
     }
 
     @Test
-    fun `적립은 월 한도를 넘지 않는다`() = assertEquals(100_000, summarize(70).earned)
+    fun `적립은 월 한도를 넘지 않는다`() = assertEquals(250_000, summarize(153).earned)
+
+    @Test
+    fun `완료 10건 5건마다 3000원이면 6000원 적립 이전 사용액이 없으면 4000원 남는다`() {
+        val s = RewardSetting(dec, 5, 3_000)
+        val spends = listOf(Spend(1, 2_000, LocalDate.of(2026, 12, 5), null))
+        val r = summarize(10, spends, s)
+        assertEquals(6_000, r.earned)
+        assertEquals(0, r.previousSpent)
+        assertEquals(248_000, r.budgetRemaining)
+        assertEquals(4_000, r.available)
+    }
+
+    @Test
+    fun `이전 사용액이 한도를 거의 채우면 남은 금액은 0이다`() {
+        val s = RewardSetting(dec, 5, 3_000)
+        val spends = listOf(
+            Spend(1, 2_000, LocalDate.of(2026, 12, 5), null),
+            Spend(2, 249_000, LocalDate.of(2026, 12, 1), null, SpendKind.PREVIOUS),
+        )
+        val r = summarize(10, spends, s)
+        assertEquals(6_000, r.earned)
+        assertEquals(2_000, r.spent)
+        assertEquals(249_000, r.previousSpent)
+        assertEquals(0, r.budgetRemaining)
+        assertEquals(0, r.available)
+    }
+
+    @Test
+    fun `이전 사용액이 일부면 월 한도 잔여가 남은 금액을 막는다`() {
+        val s = RewardSetting(dec, 5, 3_000)
+        val spends = listOf(Spend(2, 247_000, LocalDate.of(2026, 12, 1), null, SpendKind.PREVIOUS))
+        val r = summarize(10, spends, s)
+        assertEquals(3_000, r.budgetRemaining)
+        assertEquals(3_000, r.available)
+    }
 
     @Test
     fun `N건 미만이면 적립 0`() {
@@ -80,7 +115,7 @@ class RewardCalculatorTest {
 
     @Test
     fun `settingFor는 그 달 이하에서 가장 최근 설정을 고른다`() {
-        val s9 = RewardSetting(YearMonth.of(2026, 9), 50_000, 4, 1_000)
+        val s9 = RewardSetting(YearMonth.of(2026, 9), 4, 1_000)
         val s12 = setting
         val all = listOf(s12, s9)
         assertNull(RewardCalculator.settingFor(YearMonth.of(2026, 8), all))
@@ -92,7 +127,7 @@ class RewardCalculatorTest {
     @Test
     fun `firstBrowsableMonth는 가장 이른 적용 월`() {
         assertNull(RewardCalculator.firstBrowsableMonth(emptyList()))
-        val s9 = RewardSetting(YearMonth.of(2026, 9), 50_000, 4, 1_000)
+        val s9 = RewardSetting(YearMonth.of(2026, 9), 4, 1_000)
         assertEquals(YearMonth.of(2026, 9), RewardCalculator.firstBrowsableMonth(listOf(setting, s9)))
     }
 }

@@ -4,10 +4,12 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
 
-/** 이 달부터 적용되는 적립 규칙. 월 한도, N건 완료마다 X원을 적립한다. */
+/** 월 한도. 서버와 같은 값으로 고정이며 설정으로 바꿀 수 없다. */
+const val MONTHLY_LIMIT = 250_000
+
+/** 이 달부터 적용되는 적립 규칙. N건 완료마다 X원을 적립한다(월 한도는 [MONTHLY_LIMIT]로 고정). */
 data class RewardSetting(
     val effectiveMonth: YearMonth,
-    val monthlyLimit: Int,
     val completionsPerReward: Int,
     val rewardAmount: Int,
 )
@@ -31,8 +33,13 @@ data class RewardSummary(
     val setting: RewardSetting,
     val completed: Int,
     val earned: Int,
+    /** [SpendKind.SPEND] 기록의 합. */
     val spent: Int,
-    /** 남은 금액. 완료 해제로 적립이 사용보다 적어져도 음수가 되지 않는다. */
+    /** [SpendKind.PREVIOUS] 기록의 합. */
+    val previousSpent: Int,
+    /** 월 한도에서 이전 사용액과 사용을 뺀 나머지. 음수가 되지 않는다. */
+    val budgetRemaining: Int,
+    /** 남은 금액 = max(0, min(적립 − 사용, 월 한도 잔여)). 완료 해제로 적립이 사용보다 적어져도 음수가 되지 않는다. */
     val available: Int,
     val toNextReward: Int,
     val progress: Float,

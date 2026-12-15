@@ -63,9 +63,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.seulgae.odyssey.app.OdysseyApp
+import com.seulgae.odyssey.app.reward.MONTHLY_LIMIT
 import com.seulgae.odyssey.app.reward.RewardSetting
 import com.seulgae.odyssey.app.reward.RewardSummary
 import com.seulgae.odyssey.app.reward.Spend
+import com.seulgae.odyssey.app.reward.SpendKind
 import com.seulgae.odyssey.app.reward.data.RewardRepository
 import com.seulgae.odyssey.app.reward.formatWon
 import com.seulgae.odyssey.app.ui.theme.OdysseyTokens
@@ -146,14 +148,14 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
                 item {
                     Card {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("월 한도와 적립 규칙을 먼저 정해 주세요", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text("적립 규칙을 먼저 정해 주세요", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "할 일을 완료한 건수에 따라 매달 금액이 쌓여요.",
                                 color = OdysseyTokens.muted,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            SettingForm(initial = null, busy = state.busy, submitLabel = "설정 저장") { limit, n, x ->
-                                vm.saveSetting(limit, n, x) {}
+                            SettingForm(initial = null, busy = state.busy, submitLabel = "설정 저장") { n, x ->
+                                vm.saveSetting(n, x) {}
                             }
                         }
                     }
@@ -293,8 +295,8 @@ fun RewardScreen(onOpenSettings: () -> Unit) {
                     submitLabel = "저장",
                     error = error,
                     onEdited = vm::clearError,
-                ) { limit, n, x ->
-                    vm.saveSetting(limit, n, x) { editingSetting = false }
+                ) { n, x ->
+                    vm.saveSetting(n, x) { editingSetting = false }
                 }
             }
         }
@@ -353,7 +355,7 @@ private fun SummaryCard(summary: RewardSummary, onEditSetting: () -> Unit) {
                 fontSize = 34.sp,
             )
             Text("적립 ${formatWon(summary.earned)} · 사용 ${formatWon(summary.spent)}", style = MaterialTheme.typography.bodyMedium)
-            Text("한도 ${formatWon(setting.monthlyLimit)}", color = OdysseyTokens.muted, style = MaterialTheme.typography.bodyMedium)
+            Text("월 한도 ${formatWon(MONTHLY_LIMIT)}", color = OdysseyTokens.muted, style = MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(
                 progress = { summary.progress },
                 modifier = Modifier.fillMaxWidth(),
@@ -385,6 +387,9 @@ private fun SpendRow(spend: Spend, busy: Boolean, onEdit: () -> Unit, onDelete: 
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(formatWon(spend.amount), fontWeight = FontWeight.Bold)
+                if (spend.kind == SpendKind.PREVIOUS) {
+                    Text("이전 사용액", color = OdysseyTokens.accentInk, style = MaterialTheme.typography.labelMedium)
+                }
                 Text(
                     spend.spentOn.format(MonthDay) + (spend.memo?.let { " · $it" } ?: ""),
                     color = OdysseyTokens.muted,
@@ -416,7 +421,7 @@ private fun NumberField(value: String, onChange: (String) -> Unit, label: String
 }
 
 /**
- * 월 한도·적립 건수·적립 금액 입력 폼. 저장 중([busy])에는 버튼을 막는다.
+ * 적립 건수·적립 금액 입력 폼(월 한도는 고정 표시). 저장 중([busy])에는 버튼을 막는다.
  */
 @Composable
 private fun SettingForm(
@@ -425,19 +430,18 @@ private fun SettingForm(
     submitLabel: String,
     error: String? = null,
     onEdited: () -> Unit = {},
-    onSubmit: (limit: Int, n: Int, x: Int) -> Unit,
+    onSubmit: (n: Int, x: Int) -> Unit,
 ) {
-    var limit by rememberSaveable { mutableStateOf(initial?.monthlyLimit?.toString().orEmpty()) }
     var n by rememberSaveable { mutableStateOf(initial?.completionsPerReward?.toString().orEmpty()) }
     var x by rememberSaveable { mutableStateOf(initial?.rewardAmount?.toString().orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NumberField(limit, { limit = it; onEdited() }, "월 한도", "원")
+        Text("월 한도 ${formatWon(MONTHLY_LIMIT)}", color = OdysseyTokens.muted, style = MaterialTheme.typography.bodyMedium)
         NumberField(n, { n = it; onEdited() }, "적립에 필요한 완료 건수", "건")
         NumberField(x, { x = it; onEdited() }, "적립 금액", "원")
         ErrorText(error)
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
             Button(
-                onClick = { onSubmit(limit.toIntOrNull() ?: 0, n.toIntOrNull() ?: 0, x.toIntOrNull() ?: 0) },
+                onClick = { onSubmit(n.toIntOrNull() ?: 0, x.toIntOrNull() ?: 0) },
                 enabled = !busy,
             ) { Text(submitLabel) }
         }

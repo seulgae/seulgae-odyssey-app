@@ -76,19 +76,25 @@ class RewardRepositoryTest {
 
     @Test
     fun `설정을 저장하면 이번 달로 기록되고 같은 달에 다시 저장하면 덮어쓴다`() = runBlocking {
-        repo.saveSetting(100_000, 3, 5_000)
-        repo.saveSetting(80_000, 2, 4_000)
-        assertEquals(listOf(RewardSetting(dec, 80_000, 2, 4_000)), repo.observeSettings().first())
+        repo.saveSetting(3, 5_000)
+        repo.saveSetting(2, 4_000)
+        assertEquals(listOf(RewardSetting(dec, 2, 4_000)), repo.observeSettings().first())
+    }
+
+    @Test
+    fun `설정을 저장하면 엔티티의 월 한도 칸에는 250000이 들어간다`() = runBlocking {
+        repo.saveSetting(3, 5_000)
+        assertEquals(250_000, db.rewardDao().allSettings().single().monthlyLimit)
     }
 
     @Test
     fun `달 중간에 설정을 바꾸면 이번 달은 새 설정으로 다시 계산하고 지난 달은 그대로다`() = runBlocking {
         at("2026-11-02T01:00:00Z")
-        repo.saveSetting(100_000, 4, 5_000)
+        repo.saveSetting(4, 5_000)
         at("2026-12-01T01:00:00Z")
-        repo.saveSetting(100_000, 3, 5_000)
+        repo.saveSetting(3, 5_000)
         at("2026-12-14T01:00:00Z")
-        repo.saveSetting(100_000, 2, 5_000)
+        repo.saveSetting(2, 5_000)
 
         val settings = repo.observeSettings().first()
         assertEquals(2, settings.size) // 12월 설정은 같은 달이라 덮어쓴다
@@ -101,11 +107,10 @@ class RewardRepositoryTest {
 
     @Test
     fun `설정 검증 문구`() {
-        assertRejects("월 한도는 1원 이상이어야 해요") { repo.saveSetting(0, 3, 5_000) }
-        assertRejects("적립 건수는 1~100 사이여야 해요") { repo.saveSetting(10_000, 0, 5_000) }
-        assertRejects("적립 건수는 1~100 사이여야 해요") { repo.saveSetting(10_000, 101, 5_000) }
-        assertRejects("적립 금액은 1원 이상, 월 한도 이하여야 해요") { repo.saveSetting(10_000, 3, 0) }
-        assertRejects("적립 금액은 1원 이상, 월 한도 이하여야 해요") { repo.saveSetting(10_000, 3, 10_001) }
+        assertRejects("적립 건수는 1~100 사이여야 해요") { repo.saveSetting(0, 5_000) }
+        assertRejects("적립 건수는 1~100 사이여야 해요") { repo.saveSetting(101, 5_000) }
+        assertRejects("적립 금액은 1원 이상, 월 한도 이하여야 해요") { repo.saveSetting(3, 0) }
+        assertRejects("적립 금액은 1원 이상, 월 한도 이하여야 해요") { repo.saveSetting(3, 250_001) }
         assertEquals(emptyList<RewardSetting>(), runBlocking { repo.observeSettings().first() })
     }
 
@@ -145,7 +150,7 @@ class RewardRepositoryTest {
 
     @Test
     fun `완료 해제로 적립이 사용보다 적어지면 새 기록은 막히고 줄이기와 삭제는 된다`() = runBlocking {
-        repo.saveSetting(100_000, 3, 5_000)
+        repo.saveSetting(3, 5_000)
         repo.addSpend(25_000, LocalDate.of(2026, 12, 5), null, 25_000)
         val id = repo.observeSpends(dec).first().single().id
 

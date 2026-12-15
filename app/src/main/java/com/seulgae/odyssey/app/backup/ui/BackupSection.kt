@@ -50,7 +50,7 @@ fun BackupSection(vm: BackupViewModel, snackbar: SnackbarHostState) {
             containerColor = OdysseyTokens.surface,
             title = { Text("불러오기") },
             text = {
-                Text("${summaryLine(p.preview)}\n지금 데이터를 모두 지우고 이 파일로 바꿉니다.")
+                Text("${summaryLine(p.preview)}\n지금 데이터를 모두 지우고 이 파일로 바꿉니다.\n다음 서버 내보내기 때 모두 새 할 일로 올라가요.")
             },
             confirmButton = {
                 TextButton(onClick = vm::confirmImport, enabled = !busy) {

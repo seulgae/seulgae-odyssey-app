@@ -13,7 +13,7 @@ class BackupCodecTest {
 
     private fun file(
         todos: List<TodoBackup> = listOf(todo()),
-        settings: List<RewardSettingBackup> = listOf(RewardSettingBackup("2026-12", 30000, 5, 1000)),
+        settings: List<RewardSettingBackup> = listOf(RewardSettingBackup("2026-12", 5, 1000)),
         spends: List<SpendBackup> = listOf(SpendBackup(1, 500, "2026-12-10", "메모", "2026-12-10T03:00:00Z")),
     ) = BackupFile(
         exportedAt = "2026-12-14T02:00:00Z", todos = todos, rewardSettings = settings, spends = spends,
@@ -39,7 +39,7 @@ class BackupCodecTest {
     fun `인코딩에 format과 version이 들어간다`() {
         val text = BackupCodec.encode(file())
         assertTrue(text.contains("\"format\": \"seulgae-odyssey-app-backup\""))
-        assertTrue(text.contains("\"version\": 1"))
+        assertTrue(text.contains("\"version\": 2"))
     }
 
     @Test
@@ -62,14 +62,14 @@ class BackupCodecTest {
 
     @Test
     fun `앞으로의 버전은 새 버전 문구로 거절한다`() {
-        val text = BackupCodec.encode(file()).replace("\"version\": 1", "\"version\": 2")
+        val text = BackupCodec.encode(file()).replace("\"version\": 2", "\"version\": 3")
         rejects(text, BackupCodec.NEWER_VERSION)
     }
 
     @Test
     fun `버전이 이상하면 거절한다`() {
-        rejects(BackupCodec.encode(file()).replace("\"version\": 1", "\"version\": 0"))
-        rejects(BackupCodec.encode(file()).replace("\"version\": 1", "\"version\": \"1\""))
+        rejects(BackupCodec.encode(file()).replace("\"version\": 2", "\"version\": 0"))
+        rejects(BackupCodec.encode(file()).replace("\"version\": 2", "\"version\": \"2\""))
     }
 
     @Test
@@ -77,7 +77,7 @@ class BackupCodecTest {
         rejects(BackupCodec.encode(file()).replace("\"exportedAt\"", "\"x\""))
         rejects(BackupCodec.encode(file()).replace("\"notification\"", "\"x\""))
         rejects(BackupCodec.encode(file()).replace("\"title\"", "\"x\""))
-        rejects(BackupCodec.encode(file()).replace("\"monthlyLimit\"", "\"x\""))
+        rejects(BackupCodec.encode(file()).replace("\"completionsPerReward\"", "\"x\""))
     }
 
     @Test
@@ -91,12 +91,41 @@ class BackupCodecTest {
         rejects(BackupCodec.encode(file(todos = listOf(todo().copy(createdAt = "어제")))))
         rejects(BackupCodec.encode(file(todos = listOf(todo().copy(completed = true)))))
         rejects(BackupCodec.encode(file(todos = listOf(todo().copy(completed = true, completedAt = "2026-12-14T01:00:00Z", held = true)))))
-        rejects(BackupCodec.encode(file(settings = listOf(RewardSettingBackup("2026-13", 1000, 5, 100)))))
-        rejects(BackupCodec.encode(file(settings = listOf(RewardSettingBackup("2026-12", 1000, 5, 2000)))))
-        rejects(BackupCodec.encode(file(settings = listOf(RewardSettingBackup("2026-12", 1000, 0, 100)))))
+        rejects(BackupCodec.encode(file(settings = listOf(RewardSettingBackup("2026-13", 5, 100)))))
+        rejects(BackupCodec.encode(file(settings = listOf(RewardSettingBackup("2026-12", 5, 260000)))))
+        rejects(BackupCodec.encode(file(settings = listOf(RewardSettingBackup("2026-12", 0, 100)))))
         rejects(BackupCodec.encode(file(spends = listOf(SpendBackup(1, 0, "2026-12-10", null, "2026-12-10T03:00:00Z")))))
         rejects(BackupCodec.encode(file(spends = listOf(SpendBackup(1, 5, "2026-12-32", null, "2026-12-10T03:00:00Z")))))
         rejects(BackupCodec.encode(file()).replace("08:00", "25:99"))
+    }
+
+    @Test
+    fun `v2 왕복에서 사용 기록 종류가 보존된다`() {
+        val f = file(spends = listOf(SpendBackup(1, 500, "2026-12-10", null, "2026-12-10T03:00:00Z", "PREVIOUS")))
+        val back = BackupCodec.decode(BackupCodec.encode(f))
+        assertEquals("PREVIOUS", back.spends.single().kind)
+        assertEquals(f, back)
+    }
+
+    @Test
+    fun `v1 파일은 kind 없이 읽고 월 한도 값은 무시한다`() {
+        val v1 = """
+            {"format": "seulgae-odyssey-app-backup", "version": 1, "exportedAt": "2026-12-14T02:00:00Z",
+             "todos": [],
+             "rewardSettings": [{"month": "2026-12", "monthlyLimit": 100000, "completionsPerReward": 5, "rewardAmount": 1000}],
+             "spends": [{"id": 1, "amount": 500, "spentOn": "2026-12-10", "createdAt": "2026-12-10T03:00:00Z"}],
+             "notification": {"enabled": true, "time": "08:00"}}
+        """.trimIndent()
+        val f = BackupCodec.decode(v1)
+        assertEquals("SPEND", f.spends.single().kind)
+        assertEquals(RewardSettingBackup("2026-12", 5, 1000), f.rewardSettings.single())
+    }
+
+    @Test
+    fun `적립 금액이 월 한도 250000을 넘거나 kind가 이상하면 거절한다`() {
+        rejects(BackupCodec.encode(file(settings = listOf(RewardSettingBackup("2026-12", 5, 250_001)))))
+        BackupCodec.decode(BackupCodec.encode(file(settings = listOf(RewardSettingBackup("2026-12", 5, 250_000)))))
+        rejects(BackupCodec.encode(file(spends = listOf(SpendBackup(1, 500, "2026-12-10", null, "2026-12-10T03:00:00Z", "FOOD")))))
     }
 
     @Test

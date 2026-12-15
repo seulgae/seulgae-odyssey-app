@@ -8,6 +8,7 @@ import com.seulgae.odyssey.app.data.MIGRATION_1_2
 import com.seulgae.odyssey.app.notify.SummaryScheduler
 import com.seulgae.odyssey.app.reward.data.RewardRepository
 import com.seulgae.odyssey.app.settings.SettingsStore
+import com.seulgae.odyssey.app.sync.SyncStateStore
 import com.seulgae.odyssey.app.todo.data.TodoRepository
 import java.time.Clock
 
@@ -35,7 +36,9 @@ class AppContainer(
 
     val settingsStore: SettingsStore by lazy { SettingsStore(context) }
 
+    val syncStateStore: SyncStateStore by lazy { SyncStateStore(context) }
+
     val backupService: BackupService by lazy {
-        BackupService(database, settingsStore, clock) { SummaryScheduler.schedule(context, it, clock) }
+        BackupService(database, settingsStore, syncStateStore, clock) { SummaryScheduler.schedule(context, it, clock) }
     }
 }

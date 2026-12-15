@@ -1,5 +1,6 @@
 package com.seulgae.odyssey.app.reward.data
 
+import com.seulgae.odyssey.app.reward.MONTHLY_LIMIT
 import com.seulgae.odyssey.app.reward.RewardSetting
 import com.seulgae.odyssey.app.reward.Spend
 import kotlinx.coroutines.flow.Flow
@@ -20,12 +21,11 @@ class RewardRepository(
         dao.observeSettings().map { list -> list.map { it.toSetting() } }
 
     /** 이번 달부터 적용되는 설정을 저장한다. 이번 달 설정이 이미 있으면 덮어쓴다. */
-    suspend fun saveSetting(monthlyLimit: Int, completionsPerReward: Int, rewardAmount: Int) {
-        require(monthlyLimit >= 1) { "월 한도는 1원 이상이어야 해요" }
+    suspend fun saveSetting(completionsPerReward: Int, rewardAmount: Int) {
         require(completionsPerReward in 1..100) { "적립 건수는 1~100 사이여야 해요" }
-        require(rewardAmount in 1..monthlyLimit) { "적립 금액은 1원 이상, 월 한도 이하여야 해요" }
+        require(rewardAmount in 1..MONTHLY_LIMIT) { "적립 금액은 1원 이상, 월 한도 이하여야 해요" }
         dao.upsertSetting(
-            RewardSettingEntity(YearMonth.now(clock).toString(), monthlyLimit, completionsPerReward, rewardAmount),
+            RewardSettingEntity(YearMonth.now(clock).toString(), MONTHLY_LIMIT, completionsPerReward, rewardAmount),
         )
     }
 

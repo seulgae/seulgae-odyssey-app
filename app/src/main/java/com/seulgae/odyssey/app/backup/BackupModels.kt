@@ -1,5 +1,7 @@
 package com.seulgae.odyssey.app.backup
 
+import com.seulgae.odyssey.app.reward.MONTHLY_LIMIT
+import com.seulgae.odyssey.app.reward.SpendKind
 import com.seulgae.odyssey.app.reward.data.RewardSettingEntity
 import com.seulgae.odyssey.app.reward.data.SpendEntity
 import com.seulgae.odyssey.app.settings.NotificationSettings
@@ -11,7 +13,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
 
-/** 백업 파일 전체. 날짜·시각은 ISO 문자열이다(날짜 `2026-12-14`, 시각 `2026-12-14T01:00:00Z`, 알림 시각 `08:00`). */
+/** 백업 파일 전체(형식 버전 2, v1도 읽는다). 서버 번호는 파일에 쓰지 않는다. 날짜·시각은 ISO 문자열이다(날짜 `2026-12-14`, 시각 `2026-12-14T01:00:00Z`, 알림 시각 `08:00`). */
 @Serializable
 data class BackupFile(
     val format: String = FORMAT,
@@ -26,7 +28,7 @@ data class BackupFile(
         const val FORMAT = "seulgae-odyssey-app-backup"
 
         /** 이 앱이 읽고 쓰는 파일 형식 버전. */
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }
 
@@ -54,7 +56,6 @@ data class TodoBackup(
 data class RewardSettingBackup(
     /** 적용 시작 월 `YYYY-MM`. */
     val month: String,
-    val monthlyLimit: Int,
     val completionsPerReward: Int,
     val rewardAmount: Int,
 )
@@ -66,6 +67,8 @@ data class SpendBackup(
     val spentOn: String,
     val memo: String? = null,
     val createdAt: String,
+    /** `SPEND` 또는 `PREVIOUS`. v1 파일에는 없어 `SPEND`로 읽는다. */
+    val kind: String = "SPEND",
 )
 
 @Serializable
@@ -94,14 +97,17 @@ internal fun TodoBackup.toEntity() = TodoEntity(
     createdAt = Instant.parse(createdAt), updatedAt = Instant.parse(updatedAt),
 )
 
-internal fun RewardSettingEntity.toBackup() = RewardSettingBackup(month, monthlyLimit, completionsPerReward, rewardAmount)
+internal fun RewardSettingEntity.toBackup() = RewardSettingBackup(month, completionsPerReward, rewardAmount)
 
-internal fun RewardSettingBackup.toEntity() = RewardSettingEntity(month, monthlyLimit, completionsPerReward, rewardAmount)
+internal fun RewardSettingBackup.toEntity() = RewardSettingEntity(month, MONTHLY_LIMIT, completionsPerReward, rewardAmount)
 
-internal fun SpendEntity.toBackup() = SpendBackup(id, amount, spentOn.toString(), memo, createdAt.toString())
+internal fun SpendEntity.toBackup() = SpendBackup(id, amount, spentOn.toString(), memo, createdAt.toString(), kind.name)
 
 internal fun SpendBackup.toEntity() =
-    SpendEntity(id, amount, LocalDate.parse(spentOn), memo, Instant.parse(createdAt))
+    SpendEntity(
+        id = id, amount = amount, spentOn = LocalDate.parse(spentOn), memo = memo,
+        createdAt = Instant.parse(createdAt), kind = SpendKind.valueOf(kind),
+    )
 
 internal fun NotificationSettings.toBackup() = NotificationBackup(enabled, "%02d:%02d".format(Locale.ROOT, time.hour, time.minute))
 
