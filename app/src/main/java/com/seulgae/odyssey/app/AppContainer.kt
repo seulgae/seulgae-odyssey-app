@@ -9,7 +9,10 @@ import com.seulgae.odyssey.app.notify.SummaryScheduler
 import com.seulgae.odyssey.app.reward.data.RewardRepository
 import com.seulgae.odyssey.app.settings.SettingsStore
 import com.seulgae.odyssey.app.sync.SyncStateStore
+import com.seulgae.odyssey.app.sync.net.OdysseyApi
+import com.seulgae.odyssey.app.sync.net.SessionStore
 import com.seulgae.odyssey.app.todo.data.TodoRepository
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.time.Clock
 
 /**
@@ -37,6 +40,12 @@ class AppContainer(
     val settingsStore: SettingsStore by lazy { SettingsStore(context) }
 
     val syncStateStore: SyncStateStore by lazy { SyncStateStore(context) }
+
+    val sessionStore: SessionStore by lazy { SessionStore(context) }
+
+    val odysseyApi: OdysseyApi by lazy {
+        OdysseyApi(BuildConfig.SERVER_URL.toHttpUrl(), OdysseyApi.defaultClient(), sessionStore)
+    }
 
     val backupService: BackupService by lazy {
         BackupService(database, settingsStore, syncStateStore, clock) { SummaryScheduler.schedule(context, it, clock) }

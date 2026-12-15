@@ -3,5 +3,8 @@
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="file" path="datastore" />
+    <!-- 서버 로그인 세션과 동기화 상태는 백업하지 않는다. -->
+    <exclude domain="file" path="datastore/server_session.preferences_pb" />
+    <exclude domain="file" path="datastore/sync_state.preferences_pb" />
     <include domain="sharedpref" path="." />
 </full-backup-content>

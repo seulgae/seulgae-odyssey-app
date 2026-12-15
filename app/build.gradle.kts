@@ -44,6 +44,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        // 운영 서버 주소(내보내기·불러오기).
+        buildConfigField("String", "SERVER_URL", "\"https://seulgae-lab.tail2fcf41.ts.net:8443/\"")
     }
 
     signingConfigs {
@@ -115,6 +117,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -122,4 +125,5 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.okhttp.mockwebserver3)
 }

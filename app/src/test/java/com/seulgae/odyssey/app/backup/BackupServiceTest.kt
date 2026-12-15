@@ -221,6 +221,23 @@ class BackupServiceTest {
     }
 
     @Test
+    fun `커밋 뒤 동기화 시각 초기화가 실패해도 복원은 성공으로 남고 부분 성공을 알린다`() = runBlocking {
+        populate()
+        val text = service.export()
+        wipe()
+        val brokenDataStore = PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "broken.preferences_pb") }
+        val broken = object : SyncStateStore(brokenDataStore) {
+            override suspend fun clear() = throw java.io.IOException("디스크 오류")
+        }
+        assertEquals(ReplaceResult.NOTIFICATION_FAILED, BackupService(db, store, broken, clock) { scheduled += it }.replaceAll(text))
+        assertEquals(todos, db.todoDao().all())
+        assertEquals(spends, db.rewardDao().allSpends())
+        // 동기화 시각 단계가 실패해도 알림 설정은 적용된다.
+        assertEquals(NotificationSettings(enabled = false, time = LocalTime.of(6, 45)), store.current())
+        assertEquals(1, scheduled.size)
+    }
+
+    @Test
     fun `내보낸 파일에는 serverId가 없고 복원하면 서버 번호가 비워진다`() = runBlocking {
         populate()
         db.rewardDao().clearSpends()

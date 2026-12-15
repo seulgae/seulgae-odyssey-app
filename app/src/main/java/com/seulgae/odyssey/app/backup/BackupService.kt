@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.LocalDate
 
-/** [BackupService.replaceAll] 결과. 데이터는 두 경우 모두 교체됐다. */
+/** [BackupService.replaceAll] 결과. 데이터는 두 경우 모두 교체됐다. NOTIFICATION_FAILED는 커밋 뒤 단계(동기화 시각 초기화·알림 저장·예약) 중 하나가 실패한 부분 성공이다. */
 enum class ReplaceResult { COMPLETE, NOTIFICATION_FAILED }
 
 /**
@@ -53,7 +53,7 @@ class BackupService(
 
     /**
      * 파일을 모두 검사한 뒤에만 DB를 건드린다. 한 트랜잭션으로 비우고 넣으므로(서버 삭제 기록도 함께 비운다) 중간에 실패하면 기존 데이터가 그대로다.
-     * 알림 설정은 DB 교체가 끝난 뒤 저장하고 예약을 다시 맞춘다(실패하면 [ReplaceResult.NOTIFICATION_FAILED]).
+     * 마지막 동기화 시각 초기화와 알림 설정 저장·예약은 DB 교체가 끝난 뒤에 하며(실패하면 [ReplaceResult.NOTIFICATION_FAILED]).
      */
     suspend fun replaceAll(text: String): ReplaceResult {
         val file = withContext(Dispatchers.Default) { BackupCodec.decode(text) }
@@ -73,16 +73,24 @@ class BackupService(
             rewardDao.insertSettings(settings)
             rewardDao.insertSpends(spends)
         }
-        // 이미 교체가 끝났으므로 알림 단계의 실패는 치명적이지 않다. 부분 성공으로 알린다.
-        syncState.clear() // 새 데이터는 아직 서버와 짝이 없다. 트랜잭션 밖이라 커밋 뒤에 비운다.
-        return try {
+        // 이미 교체가 끝났으므로 아래 단계의 실패는 치명적이지 않다. 부분 성공으로 알린다.
+        val syncCleared = bestEffort {
+            syncState.clear() // 새 데이터는 아직 서버와 짝이 없다. 트랜잭션 밖이라 커밋 뒤에 비운다.
+        }
+        val notificationApplied = bestEffort {
             settingsStore.update(notification)
             rescheduleNotifications(notification)
-            ReplaceResult.COMPLETE
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            ReplaceResult.NOTIFICATION_FAILED
         }
+        return if (syncCleared && notificationApplied) ReplaceResult.COMPLETE else ReplaceResult.NOTIFICATION_FAILED
+    }
+
+    /** 커밋 뒤 단계를 실행한다. 취소는 다시 던지고, 그 밖의 실패는 false로 알린다. */
+    private suspend fun bestEffort(step: suspend () -> Unit): Boolean = try {
+        step()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 }
